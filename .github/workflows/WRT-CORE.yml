@@ -535,6 +535,16 @@ jobs:
 
           make defconfig && make clean
 
+      - name: Verify Wireless Defaults
+        # 无线出厂参数（SSID / 密码 / 加密 / 地区码 / 频宽）此前只在 Settings.sh 里
+        # 用 `ssid='` / `key='` 等 sed 注入：上游 mac80211.uc 已改成对象字面量写法，
+        # 这些 sed 匹配不到且 `sed -i` 仍返回 0 —— 表现为「编译全绿，固件里却是
+        # 上游默认 SSID 与地区码」。这里连同「注入脚本是否排在 99-ap3000m-eeprom
+        # 之后」「是否还在硬编码 radio0/radio1」一并断言。
+        # 依赖 ./files 目录，故必须放在 Custom Settings（含 defconfig）之后。
+        working-directory: ./wrt
+        run: bash "$GITHUB_WORKSPACE/Scripts/VerifyWireless.sh"
+
       - name: Verify Config (Defconfig Assertions)
         # 配置被静默丢弃是历史反复出现的问题（QModem feed 未注册、QMI choice 落回
         # 厂商驱动、input/audio 特性门控未开、驱动包更名等）。这里在编译前做硬断言：

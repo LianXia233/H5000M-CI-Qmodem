@@ -1,5 +1,80 @@
 # 更新日志
 
+## [2026-12-07] 无线默认值注入加固：执行顺序 / 幽灵 section / 幂等 / 编译期校验
+
+### 背景
+
+本仓库的无线注入已比同族仓库完善（有 `files/etc/uci-defaults` 兜底、
+`mtwifi-cfg` 分支、`+ccmp` 口径、`*_WIFI7` 世代分支），实测确实能生效，
+但仍留有四处会「静默出错」的隐患：
+
+- `files/etc/uci-defaults/10-wifi-defaults` 的 `10-` 前缀排在
+  `99-ap3000m-eeprom` **之前**，后者会把 radio1 钉成
+  `band=5g / channel=36 / htmode=HE160`，于是 `Config/OWRT-DEFAULT.txt`
+  里配的 5G 频宽在 AP3000M 上被反向覆盖。同理它也排在 `10-wifi-detect`
+  之前（字典序 `defaults` < `detect`），配置尚未生成时会静默 `exit 0`。
+- 注入脚本固定遍历 `radio0 radio1` / `default_radio0 default_radio1`：
+  - 机型 section 名不是这四种时（`radio2` / `default_radio2`）会漏注入；
+  - X86 上 `/etc/config/wireless` 存在但没有 radio，`uci set` 会**凭空造出
+    幽灵 wifi-device section**。
+- 源码级 `s/ssid='.*'/…/` / `s/key='.*'/…/` / `s/encryption='none'/…/`
+  对 `VIKINGYFY/immortalwrt@owrt`（`H5000M-modem-pro` / `AP3000M-modem-pro`
+  正好用它）全部匹配不到，而 `sed -i` 匹配 0 处仍返回 0 —— 死代码且无告警。
+  其中 `encryption='none'` 这条对 `immortalwrt@master` 也不命中（原文是
+  `encryption = 'none';` 变量赋值，不是 uci 命令行字面量）。
+- 无参数校验、无幂等标记、无编译期断言：配错值只会得到「编译全绿但 Wi-Fi
+  连不上」，且每次 sysupgrade 都会把用户改过的 SSID 重置回默认值。
+
+### 改动
+
+- `Scripts/Settings.sh`：
+  - 注入脚本改名 `10-wifi-defaults` → **`99zz-wifi-defaults`**，保证排在
+    `99-ap3000m-eeprom` 与目标板 `wifi-detect` 之后。
+  - 遍历改为按 `uci show wireless` 里**实际存在**的 `wifi-device` /
+    `wifi-iface`（仅 `mode=ap`），section 名不同不再漏注入，X86 不再造幽灵
+    section；6GHz 跳过（regdom 与 320MHz 需单独规划）。
+  - 增加 `/etc/wireless-factory-defaults` 签名标记实现幂等：默认值不变时不
+    覆盖用户在 LuCI 里的修改，改了 `Config/OWRT-DEFAULT.txt` 才重新种子。
+  - 去掉 `/etc/config/wireless` 硬路径检查（`uci show wireless` 已能判定），
+    少一个静默退出分支。
+  - 新增 `sed_verify()`：每次源码替换前后比对 cksum，未命中给 `::warning::`；
+    目标值与上游默认值相同时跳过替换（否则会被误判为「未命中」）。
+  - 源码级频宽注入补齐（原先只做 SSID / 密码 / 加密 / 国家码，频宽全靠
+    uci-defaults）。
+  - 新增**编译期参数校验**：SSID 1–32 字节且无控制字符、密码 8–63 位可打印
+    ASCII、地区码 2 位大写、加密方式与频宽白名单；违反即 `::error::` 终止。
+  - `WIFI_*` 变量归一化**提前到任何 sed / 模板生成之前**：原先为空时
+    `sed` 会写出 `width = ;` 这类空值，比不注入更糟。
+  - 若上游提供 `router-tool` preset 接口，额外生成
+    `files/etc/config/router-tool`（上游原生 build-time 入口）。
+- 新增 `Scripts/VerifyWireless.sh`：编译前校验注入产物（脚本存在 / 可执行 /
+  `sh -n` 语法 / 变量齐全 / **必须排在 `99-ap3000m-eeprom` 之后** / 幂等标记 /
+  不得再硬编码 `radio0 radio1` / `router-tool` 的 section 名与类型 /
+  复刻上游的 SSID 与 key 校验正则）。
+- `.github/workflows/WRT-CORE.yml`：在 `Custom Settings`（含 defconfig）之后、
+  `Verify Config (Defconfig Assertions)` 之前新增 `Verify Wireless Defaults` 步骤。
+
+### 验证
+
+- 双源实测：`immortalwrt@master`（legacy 模板）下 `ssid='` / `key='` /
+  `country='` / 频宽均命中；`VIKINGYFY@owrt`（对象字面量）下正确跳过并告警，
+  由 uci-defaults 兜底。`encryption='none'` 在两种源上均不命中，已按预期降级。
+- 设备端模拟（mock `uci`）四用例：
+  1. 正常双频：`OWRT-2.4G` / `OWRT-5.2G` → `MyAP`，`US` → `CN`，
+     `HE20`/`HE80` → `EHT40`/`EHT160`，`psk2+ccmp` → `psk-mixed`；
+  2. X86 空 `wireless`：执行后文件仍为 0 行（无幽灵 section）；
+  3. 幂等：签名一致时用户改的 SSID 与国家码保持不变；
+  4. 重种子：签名变更后恢复为配置值。
+- 反向测试：地区码小写、密码过短、加密方式非法、`WIFI_*` 为空等场景
+  均在编译期被拦截或正确归一，源码不再出现空值。
+- 全部改动文件为 LF；`bash -n` 与 YAML 解析通过。
+
+### 已知限制
+
+- SSID 与密码不允许包含 `'` 与 `\`（uci 与生成的 shell 片段均以单引号包裹）。
+- 改完 `Config/OWRT-DEFAULT.txt` 后若走 **sysupgrade** 升级，需删除
+  `/etc/wireless-factory-defaults` 才会重新应用；全新刷机自动生效。
+
 ## [2026-12-06] 自动编译调度改为每周一：北京时间周一 05:00
 
 ### 背景
