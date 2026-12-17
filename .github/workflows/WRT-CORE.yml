@@ -44,9 +44,16 @@ on:
         type: string
       WRT_TEST:
         required: false
-        type: string
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
 
 env:
+  # 统一时区口径：所有 date 计算、构建日期、Release 时间戳均为北京时间
+  TZ: Asia/Shanghai
   GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
   WRT_CONFIG: ${{inputs.WRT_CONFIG}}
   WRT_THEME: ${{inputs.WRT_THEME}}
@@ -76,26 +83,6 @@ jobs:
       - name: Checkout Projects
         uses: actions/checkout@v7
 
-      - name: Select Apt Mirror
-        # azure.archive.ubuntu.com 会间歇性退化到几十 kB/s 且不报错，而内置
-        # /etc/apt/apt-mirrors.txt 只在「镜像出错」时降级 —— 慢而不失败永远不触发它。
-        # 2026-11-06 与 2026-11-10 的 Initialization Environment 失败都是此形态。
-        #
-        # 原探测用 8 MB Range 的平均 speed_download 二选一，2026-11-10 实测
-        # azure=383233953 / archive=199029，据此「保持默认」，但真实 bulk .deb
-        # 只有约 100 kB/s：Range 命中 CDN 边缘缓存后，峰值不能代表可持续吞吐。
-        # 现改为多候选 + --speed-limit（持续低于 300 kB/s 即中止）选源，
-        # 具体实现与阈值见 .github/scripts/select-apt-mirror.sh。
-        #
-        # 预算：4 候选 × 2 分片 × 15 s ≈ 2 分钟，之后两次 apt update 各 240 s，
-        # 最坏合计约 10 分钟，故给 15 分钟。原来 8 分钟的预算里，探测吃掉
-        # 2~3 分钟后，第二次 update 只剩二十来秒，重试形同虚设。
-        timeout-minutes: 15
-        run: |
-          sudo bash "$GITHUB_WORKSPACE/.github/scripts/select-apt-mirror.sh"
-          # 换源后必须重新取索引，否则后续 apt install 仍按旧源解析。
-          timeout 240 sudo -E apt -yqq update || timeout 240 sudo -E apt -yqq update
-
       # 上游初始化脚本统一改由 FluxDown 下载（技能要求：CI 下载走 FluxDown，
       # curl 仅用于探测与安装 CLI）。脚本约 12 KB，单连接即可。
       - name: 下载 init_build_environment.sh（FluxDown）
@@ -108,98 +95,13 @@ jobs:
           segments: '1'
           cache-dir: /tmp
 
-      - name: Initialization Environment
+      - name: Initialize Build Environment
+        # 清理预装大件 / apt 换源 / 基础依赖 / 上游 init_build_environment.sh（带重试）/
+        # 北京时间时区 / /mnt/build_wrt 挂载，全部收敛到 .github/scripts/setup-build-env.sh
+        timeout-minutes: 60
         env:
           DEBIAN_FRONTEND: noninteractive
-        run: |
-          # 释放托管 runner 的预装大件：build_dir 与缓存回填都在根分区，
-          # 历史失败是连 runner 自己的 _diag 日志都写不下（No space left on device），
-          # 属于构建中段爆盘而非编译错误。这里先腾出 ~25GB 再动手。
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-                      /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/node \
-                      /opt/hostedtoolcache/go /usr/local/share/boost \
-                      /usr/local/.ghcup /opt/az /opt/microsoft /usr/share/swift \
-                      2>/dev/null || true
-          sudo docker image prune --all --force >/dev/null 2>&1 || true
-          # 托管 runner 的出口网络偶发抖动：2026-11-06 的故障里 apt 单包 47.5 kB
-          # 用了 46 s，661 MB 依赖下载停在 Get:9 之后长时间无进展，job 最终被判
-          # "lost communication"（连日志都没能上传）。给 apt 传输加硬超时与重试，
-          # 卡住时最多约一分钟就以非零退出，失败点留在日志里，而不是拖成失联。
-          sudo tee /etc/apt/apt.conf.d/99-ci-transfer-guard >/dev/null <<'EOF'
-          Acquire::http::Timeout "20";
-          Acquire::https::Timeout "20";
-          Acquire::Retries "3";
-          Acquire::http::Pipeline-Depth "0";
-          # 这里不再设 Queue-Mode / Max-Connections：apt 的 http 方法按
-          # URI 类型排队，access 模式也只保证「每类 URI 一条连接」，并不
-          # 产生同 host 的并行下载，Max-Connections 亦非 http 方法文档化
-          # 选项（见 apt.conf(5)、apt-transport-http(1)）。留着只会误导。
-          # 661 MB 依赖的单流耗时，靠「选快源 + 放宽预算 + 重试时重新换源」兜。
-          DPkg::Lock::Timeout "120";
-          EOF
-          timeout 300 sudo -E apt -yqq purge firefox
-          # 移除 GitHub runners 预置的 google-chrome apt 源：其镜像偶发哈希不一致
-          # （File has unexpected size / Mirror sync in progress?），会导致 `apt update`
-          # 返回非零并中断整个初始化步骤（Process completed with exit code 100）。
-          sudo rm -f /etc/apt/sources.list.d/google-chrome*.list
-          # 即使个别非必需源临时不可用也不中断初始化（重试一次）
-          timeout 300 sudo -E apt -yqq update || timeout 300 sudo -E apt -yqq update
-          # 不做 full-upgrade / autoremove：托管 runner 每次全量升级要数分钟，
-          # 对 OpenWrt 编译没有收益，属于纯耗时项
-          sudo -E apt -yqq autoclean
-          sudo -E apt -yqq clean
-          timeout 600 sudo -E apt -yqq install dos2unix libfuse-dev ccache
-          # 上游脚本已由上一「FluxDown」步骤落盘（Range 探测 + 单连接回退 +
-          # 尺寸复核）；这里再复核一次字节数。
-          wc -c /tmp/init_build_environment.sh
-          # 空脚本或错误页会让随后的 for 循环白跑两轮，先在这里挡住。
-          [ "$(stat -c%s /tmp/init_build_environment.sh)" -gt 2000 ] || {
-            echo "::error::init_build_environment.sh looks truncated"
-            exit 1
-          }
-          # 上游 check_system() 的代号白名单只到 noble，26.04 会直接 exit 1；
-          # 注入兼容补丁，把脚本内代号映射为已验证的 noble 参数集（补丁幂等）。
-          python3 "$GITHUB_WORKSPACE/.github/scripts/patch-init-env.py"
-          # 上游脚本要下 661 MB 依赖包，正常 3~5 分钟。单次上限取 30 分钟：
-          # 2026-11-10 的两次 20 分钟尝试都死在 texlive-lang-greek(79.2 MB)、
-          # mupdf-tools(49.3 MB) 这种大包上，属于预算不足而非无限卡死；
-          # 真正的网络僵死仍由 apt 的 Acquire::http::Timeout 兜底。
-          # 超时后重试一次：apt 已下载的 .deb 留在 /var/cache/apt/archives，
-          # 第二次只补缺的部分，等于断点续传，不是从头再来。
-          # `sudo timeout` 的顺序不能颠倒：timeout 必须是 sudo 的子进程，才和 apt
-          # 同属一个进程组、能真正把 apt 杀掉；写成 `timeout ... sudo apt` 时超时
-          # 只杀死 sudo，apt 成孤儿继续持有 dpkg 锁，后续每次 apt 都卡在锁上。
-          INIT_OK=0
-          for i in 1 2; do
-            if [ "$i" -gt 1 ]; then
-              # 链路退化是实时的：第一次选中的源十分钟后可能已经不可用，
-              # 重试必须重新实测换源，而不是原路重走一遍。
-              sudo bash "$GITHUB_WORKSPACE/.github/scripts/select-apt-mirror.sh" || true
-              # 上一轮被 timeout 杀掉时 dpkg 可能停在半配置态，
-              # 不先修好会让第二次尝试直接卡在 dpkg 上。
-              sudo dpkg --configure -a || true
-              timeout 300 sudo -E apt -yqq update || true
-            fi
-            if sudo timeout --kill-after=30 1800 bash /tmp/init_build_environment.sh; then
-              INIT_OK=1
-              break
-            fi
-            echo "init_build_environment attempt ${i} failed or timed out" >&2
-            pgrep -a apt || true
-            sleep 10
-          done
-          if [ "$INIT_OK" != "1" ]; then
-            echo "::error::init_build_environment failed twice; aborting to avoid wasting build time"
-            exit 1
-          fi
-          sudo -E systemctl daemon-reload
-          sudo -E timedatectl set-timezone "Asia/Shanghai"
-
-          sudo mkdir -p /mnt/build_wrt
-          sudo chown $USER:$USER /mnt/build_wrt
-          sudo ln -s /mnt/build_wrt $GITHUB_WORKSPACE/wrt
-          # 磁盘基线留痕：后续若再出现 No space left，可直接对照这一步的余量
-          df -h / /mnt 2>/dev/null || df -h /
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/setup-build-env.sh"
 
       - name: Initialization Values
         run: |
@@ -214,7 +116,7 @@ jobs:
           if [ ! -s "$CONFIG_FILE" ]; then
             echo "::error title=Missing firmware configuration::Configuration '$WRT_CONFIG' was not found at $CONFIG_FILE."
             echo "Available configurations:"
-            find "$GITHUB_WORKSPACE/Config" -maxdepth 1 -type f -name '*.txt' -printf '%f\n' | sed 's/\.txt$//'
+            python3 "$GITHUB_WORKSPACE/.github/scripts/ci_config.py" list-configs
             exit 1
           fi
 
@@ -224,91 +126,37 @@ jobs:
             exit 1
           fi
 
-          # 一次 date 同时取出「标签时间戳」与「8 位编译日期」，避免两次调用
-          # 恰好跨过零点，导致 Release 标签与产物文件名里的日期对不上。
-          WRT_NOW="$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S:%Y%m%d")"
-          echo "WRT_DATE=${WRT_NOW%%:*}" >> $GITHUB_ENV
-          echo "WRT_DATE_SHORT=${WRT_NOW##*:}" >> $GITHUB_ENV
-          # v2.7 三仓库统一：资产名用点分日期 YY.MM.DD（与 Release Tag 同源），
-          # 供 luci-app-online-upgrade 的 version::pick() 识别为日期型版本。
-          echo "WRT_DATE_DOT=$(TZ=UTC-8 date +"%y.%m.%d")" >> $GITHUB_ENV
-          # 架构段：X86 → x86-64，其余 → aarch64（与 OpenWRT-CI 一致）。
-          case "${WRT_CONFIG%%-*}" in
-            X86) WRT_ARCH='x86-64' ;;
-            *)   WRT_ARCH='aarch64' ;;
-          esac
-          echo "WRT_ARCH=$WRT_ARCH" >> $GITHUB_ENV
-          echo "WRT_MARK=${GITHUB_REPOSITORY%%/*}" >> $GITHUB_ENV
-          echo "WRT_INFO=${WRT_SOURCE%%/*}" >> $GITHUB_ENV
-          echo "WRT_CONFIG_FILE=$CONFIG_FILE" >> $GITHUB_ENV
-          echo "WRT_TARGET=$WRT_TARGET" >> $GITHUB_ENV
-          echo "WRT_WIFI=wifi-yes" >> $GITHUB_ENV
-          echo "WRT_KVER=none" >> $GITHUB_ENV
-          echo "WRT_LIST=none" >> $GITHUB_ENV
-          case "$WRT_CONFIG" in
-            *-modem-pro)
-              # 模组方案：modem-pro（独立本地 feed，取代 QModem）。
-              # Rust 后端走宿主 rustup 直编：把开关注入后续所有步骤的环境
-              # （含 feeds 包元数据扫描阶段），避免扫描把 feeds 的 rust/host
-              # 记为 modem-pro 的构建依赖而触发 1~2 小时的 rustc + LLVM 源码编译。
-              echo "WRT_VARIANT=modem-pro" >> $GITHUB_ENV
-              echo "MODEM_PRO_HOST_RUST=1" >> $GITHUB_ENV
-              ;;
-            *-qmodem)
-              echo "WRT_VARIANT=qmodem" >> $GITHUB_ENV
-              ;;
-            *)
-              echo "WRT_VARIANT=qmodem-next" >> $GITHUB_ENV
-              ;;
-          esac
+          # 一次 date 同时取出「标签时间戳」与「8 位编译日期」（时区来自工作流 env.TZ=Asia/Shanghai）
+          WRT_NOW="$(date +"%y.%m.%d-%H.%M.%S:%Y%m%d")"
+          echo "WRT_DATE=${WRT_NOW%%:*}" >> "$GITHUB_ENV"
+          echo "WRT_DATE_SHORT=${WRT_NOW##*:}" >> "$GITHUB_ENV"
+          # 资产名用点分日期 YY.MM.DD（与 Release Tag 同源），供 luci-app-online-upgrade 识别
+          echo "WRT_DATE_DOT=$(date +"%y.%m.%d")" >> "$GITHUB_ENV"
+          echo "WRT_MARK=${GITHUB_REPOSITORY%%/*}" >> "$GITHUB_ENV"
+          echo "WRT_CONFIG_FILE=$CONFIG_FILE" >> "$GITHUB_ENV"
+          echo "WRT_TARGET=$WRT_TARGET" >> "$GITHUB_ENV"
+          echo "WRT_WIFI=wifi-yes" >> "$GITHUB_ENV"
+          echo "WRT_KVER=none" >> "$GITHUB_ENV"
+          echo "WRT_LIST=none" >> "$GITHUB_ENV"
 
-          # 根据配置推导机型显示名称
-          case "$WRT_CONFIG" in
-            H5000M-*)
-              WRT_MODEL="Hiveton H5000M (MT5700M)"
-              ;;
-            AP3000M-*)
-              WRT_MODEL="AirPi AP3000M"
-              ;;
-            X86-*)
-              WRT_MODEL="x86 通用平台"
-              ;;
-            *)
-              WRT_MODEL="Unknown Device"
+          # 架构 / 机型显示名 / 模组变体 / 源码 owner 统一由 .github/ci-config.json 提供
+          CFG_ENV="$(python3 "$GITHUB_WORKSPACE/.github/scripts/ci_config.py" resolve --config "$WRT_CONFIG" --source "$WRT_SOURCE" --format env)"
+          eval "$CFG_ENV"
+          printf '%s\n' "$CFG_ENV" >> "$GITHUB_ENV"
+          case "$WRT_VARIANT" in
+            modem-pro)
+              # Rust 后端走宿主 rustup 直编：把开关注入后续所有步骤的环境
+              echo "MODEM_PRO_HOST_RUST=1" >> "$GITHUB_ENV"
               ;;
           esac
-          echo "WRT_MODEL=$WRT_MODEL" >> $GITHUB_ENV
 
       - name: Load Default Settings
-        # 局域网 / 无线等出厂参数统一从显式配置文件 Config/OWRT-DEFAULT.txt 读取；
-        # 工作流 inputs 显式传入的值优先于配置文件默认值。
+        # 局域网 / 无线 / 时区 / NTP 等出厂参数统一从 Config/OWRT-DEFAULT.txt 读取
+        # （加载器 .github/scripts/load-defaults.sh 与另一仓库共用，白名单键 +
+        #  严格 KEY=VALUE 解析；工作流 inputs 显式传入的非空值优先于文件）。
         run: |
-          DEFAULT_FILE="$GITHUB_WORKSPACE/Config/OWRT-DEFAULT.txt"
-          if [ ! -f "$DEFAULT_FILE" ]; then
-            echo "::error title=Missing default settings::Config/OWRT-DEFAULT.txt not found."
-            exit 1
-          fi
-
-          set -a
-          . "$DEFAULT_FILE"
-          set +a
-
-          [ -n "${{ inputs.WRT_IP }}" ] && WRT_IP="${{ inputs.WRT_IP }}"
-          [ -n "${{ inputs.WRT_PW }}" ] && WRT_PW="${{ inputs.WRT_PW }}"
-          [ -n "${{ inputs.WRT_SSID }}" ] && WRT_SSID="${{ inputs.WRT_SSID }}"
-          [ -n "${{ inputs.WRT_WORD }}" ] && WRT_WORD="${{ inputs.WRT_WORD }}"
-          [ -n "${{ inputs.WRT_NAME }}" ] && WRT_NAME="${{ inputs.WRT_NAME }}"
-          [ -n "${{ inputs.WRT_THEME }}" ] && WRT_THEME="${{ inputs.WRT_THEME }}"
-
-          for VAR in WRT_IP WRT_PW WRT_SSID WRT_WORD \
-                     WRT_NAME WRT_THEME WRT_TIMEZONE WRT_ZONENAME \
-                     WIFI_ENCRYPTION WIFI_2G_WIDTH WIFI_5G_WIDTH WIFI_COUNTRY \
-                     WRT_SSID_WIFI7 WRT_WORD_WIFI7 \
-                     WIFI_ENCRYPTION_WIFI7 WIFI_2G_WIDTH_WIFI7 WIFI_5G_WIDTH_WIFI7 WIFI_COUNTRY_WIFI7; do
-            echo "$VAR=${!VAR}" >> $GITHUB_ENV
-          done
-
-          echo "Loaded defaults: IP=${WRT_IP} name=${WRT_NAME} theme=${WRT_THEME} SSID=${WRT_SSID} 2G=${WIFI_2G_WIDTH}MHz 5G=${WIFI_5G_WIDTH}MHz country=${WIFI_COUNTRY} encryption=${WIFI_ENCRYPTION} timezone=${WRT_ZONENAME}"
+          bash "$GITHUB_WORKSPACE/.github/scripts/load-defaults.sh" \
+            "$GITHUB_WORKSPACE/Config/OWRT-DEFAULT.txt"
 
       - name: Clone Code
         run: |
@@ -402,74 +250,8 @@ jobs:
           # 配额交给 GitHub LRU 自动回收，必要时用 Cache-Clean 手动清理。
 
       - name: Update Feeds
-        run: |
-          cd ./wrt/
-
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-
-          # 2026-10-17 修复：immortalwrt/packages 合并官方源（dd29469e22）后
-          # miniupnpd 升级到 2.3.11，feed 自带的 020-descr-filter-fix.patch
-          # 针对的是旧版解析器，其全部改动（upnppermissions.c 解析器重写、
-          # upnppermissions.h 的 const char * 签名）已被 2.3.11 上游吸收，
-          # 继续打补丁会因 7 个 hunk 中 5 个失败而中断所有平台的编译。
-          # 删除该过时补丁，无功能损失；上游刷新补丁后可移除本 workaround。
-          if [[ -f feeds/packages/net/miniupnpd/patches/020-descr-filter-fix.patch ]]; then
-            rm -f feeds/packages/net/miniupnpd/patches/020-descr-filter-fix.patch
-            echo "Removed obsolete miniupnpd patch 020-descr-filter-fix.patch (merged upstream in miniupnpd 2.3.11)"
-          fi
-
-          # 2026-10-17 修复（run #102 复现）：删掉 020 后 030-allow-private-fix.patch
-          # 紧接着失败。该补丁仅一行改动（GetExternalIPAddress 中
-          # !GETFLAG(ALLOWPRIVATEIPV4MASK) → GETFLAG(ALLOWPRIVATEIPV4MASK)），
-          # miniupnpd 2.3.11 上游 upnpsoap.c 已是无 ! 的正确逻辑，补丁被吸收，
-          # 打不上（Hunk #1 FAILED at 370），删除无功能损失。
-          if [[ -f feeds/packages/net/miniupnpd/patches/030-allow-private-fix.patch ]]; then
-            rm -f feeds/packages/net/miniupnpd/patches/030-allow-private-fix.patch
-            echo "Removed obsolete miniupnpd patch 030-allow-private-fix.patch (merged upstream in miniupnpd 2.3.11)"
-          fi
-
-          # 2026-10-17 修复：040-improve-logging.patch 基于 2.3.x 旧版编写，
-          # 2.3.11 中 print_usage 被前移至 main() 之前（hunk #3/#4 的搜索起点
-          # 在 init() 之后，永远匹配不到），且 v.port = listen_port 与 syslog
-          # 之间新增 ENABLE_NFQUEUE 三行导致 hunk #6/#7 超出默认 fuzz=2，
-          # 默认 fuzz 下 12 个 hunk 中 4 个失败。该补丁仍是有效下游定制
-          # （日志降噪、启动横幅、安全模式警告），不能简单删除。
-          # 用仓库内针对 2.3.11 重新生成的等价补丁原地替换，上游刷新后可移除。
-          if [[ -f feeds/packages/net/miniupnpd/patches/040-improve-logging.patch ]]; then
-            cp -f "$GITHUB_WORKSPACE/Scripts/patches/miniupnpd-040-improve-logging-2.3.11.patch" \
-              feeds/packages/net/miniupnpd/patches/040-improve-logging.patch
-            echo "Refreshed miniupnpd patch 040-improve-logging.patch for miniupnpd 2.3.11"
-          fi
-
-          # 2026-10-31 修复（run #140）：2026-10-27 针对 firewall4
-          # 2026.10.26~bac1d656 加的"仓库内刷新版补丁替换"workaround 在上游把
-          # firewall4 升级到 2026.10.29~e6f600c4 后反向成了破坏源：上游已随版本
-          # 同步刷新 001-firewall4-add-support-for-fullcone-nat.patch（parse_policy
-          # 枚举新增 "npt"，行号整体后移），而仓库内固定在 bac1d656 的旧快照
-          # hunk #5（"fullcone" 策略插入点）上下文失配（FAILED at 1543），两个
-          # x86 job 全部在 prepare 阶段中断。已验证上游补丁对 e6f600c4 可干净
-          # 套用（patch --dry-run 全部通过），按既定计划移除本 workaround，
-          # 直接使用 feed 内随版本同步维护的补丁，避免再次漂移。
-          # 若未来再次撞上上游"版本升级与补丁刷新未同 commit 落地"的竞态，
-          # 参照 git 历史 6292c2d2 的做法临时替换，并同样注明移除条件。
-
-          # 2026-11-15 修复（run #143 / #164）：竞态果然再次发生。官方源 11-14 的
-          # Merge Official Source（a4ba8240d）把 firewall4 升到 2026.11.08~3722eadc，
-          # 但自带的 001-firewall4-add-support-for-fullcone-nat.patch 仍是 10-29 版：
-          # 新版 root/etc/config/firewall 删掉了两行注释，首个 hunk 是纯新增
-          # （没有删除行锚点），prepare 阶段 Hunk #1 FAILED at 5，官方源全部 job
-          # 都在 Compile Firmware 里跑到 firewall4/.prepared_* 后中断（约 50~60 分钟
-          # 才暴露，VIKINGYFY/immortalwrt:owrt 的 modem-pro 两 job 不受影响）。
-          # 用仓库内已同步上下文的补丁覆盖，条件同时绑定源与 PKG_SOURCE_VERSION：
-          # 上游再次升级或自行刷新补丁后自动让位，避免像 10-31 那样反向成为破坏源。
-          if [ "${WRT_SOURCE}" = "immortalwrt/immortalwrt" ] && \
-             grep -q '^PKG_SOURCE_VERSION:=3722eadc088c3ab81389596ca9796112b436583a' \
-               package/network/config/firewall4/Makefile; then
-            cp -f "$GITHUB_WORKSPACE/Scripts/patches/firewall4/001-firewall4-add-support-for-fullcone-nat.patch" \
-              package/network/config/firewall4/patches/001-firewall4-add-support-for-fullcone-nat.patch
-            echo "Refreshed firewall4 fullcone patch for 2026.11.08~3722eadc"
-          fi
+        # feeds update/install 与上游补丁 workaround 统一在 .github/scripts/update-feeds.sh
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/update-feeds.sh"
 
       - name: Import luci-app-online-upgrade (All Models)
         # 全机型接入在线升级插件 v2（Rust 后端）。必须在 make defconfig 之前完成，
@@ -843,104 +625,9 @@ jobs:
           echo "======================="
 
       - name: Package Firmware
-        run: |
-          cd ./wrt/ && mkdir ./upload/
-
-          # 产物统一命名：<机型>-<模组插件>-<编译日期>[-<镜像类型>].<扩展名>
-          # WRT_CONFIG 本身即 "<机型>-<模组插件>"（如 H5000M-qmodem-next），
-          # 只靠文件名即可区分 qmodem-next / qmodem / modem-pro。镜像类型后缀
-          # 必须保留：X86 单次构建产出多个完整镜像格式，去掉后会互相覆盖。
-          # 源码与时间戳等冗余信息保留在 Release 标签与描述里，不再塞进文件名。
-          #
-          # 只发布「可直接刷写的完整固件」，其余一律不进 upload：
-          #   白名单 slug：sysupgrade / factory / combined(-efi) / image(-efi)
-          #   过滤：manifest、config.txt、kernel.bin、rootfs.*、targz-rootfs.*，
-          #         以及 mt798x-ram-*-bl2 等不含 WRT_TARGET 的 DDR 引导辅助小 bin
-          # 旧逻辑是「先全部搬进 upload，再按 <2MB 删小 bin」的黑名单：≥2MB 的
-          # 辅助 bin 会漏网，<2MB 的合法固件又会被误删，兜底搬运还会把元数据
-          # 无差别带进 Release。现在改为按镜像类型精确挑选，从源头杜绝杂项。
-
-          if [[ $WRT_TEST != 'true' ]]; then
-            echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \;)" >> $GITHUB_ENV
-            echo "WRT_LIST=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^luci-(app|theme)[^ ]*' {} \; | tr '\n' ' ')" >> $GITHUB_ENV
-
-            find ./bin/targets/ -iregex ".*\(buildinfo\|json\|sha256sums\|packages\)$" -exec rm -rf {} +
-
-            for FILE in $(find ./bin/targets/ -type f -iname "*$WRT_TARGET*") ; do
-              EXT=$(basename "$FILE" | cut -d '.' -f 2-)
-              NAME=$(basename "$FILE" | cut -d '.' -f 1 | grep -io "\($WRT_TARGET\).*")
-
-              # 剥掉平台 / 设备 / squashfs 前缀，只留能区分镜像格式的短标识：
-              #   mediatek-filogic-hiveton_h5000m-squashfs-sysupgrade -> sysupgrade
-              #   x86-64-generic-squashfs-combined-efi               -> combined-efi
-              #   mediatek-filogic / x86-64（manifest）                -> 空
-              IMG_SLUG="$(printf '%s' "$NAME" | sed -E \
-                -e 's/^mediatek-filogic-(hiveton_h5000m|airpi_ap3000m)-//' \
-                -e 's/^x86-64-generic-//' \
-                -e 's/^mediatek-filogic-//' \
-                -e 's/^x86-64-//' \
-                -e 's/^squashfs-//')"
-              # 白名单：只有完整固件镜像才允许进入 upload / Release。case 精确
-              # 匹配，避免 rootfs / kernel / targz-rootfs / initramfs 调试镜像
-              # 与 manifest 空值混进来；非白名单文件留在 bin/targets 随 make
-              # clean 回收，不进 upload。
-              case "$IMG_SLUG" in
-                sysupgrade|factory|combined|combined-efi|image|image-efi)
-                  # v2.7 三仓库统一命名：<机型>-<变体>-<架构>-<YY.MM.DD>-<类型>.<ext>
-                  NEW_FILE="$WRT_CONFIG-$WRT_ARCH-$WRT_DATE_DOT-$IMG_SLUG.$EXT"
-                  # 架构段自检，杜绝声明与产物不一致。
-                  # 不能用 `cut -d '-' -f 3` 取段：WRT_ARCH 自身可能带连字符
-                  # （x86-64），第 3 段会被截成 x86 而误报。改为按已知前后缀
-                  # 精确剥离：先去掉 "<机型>-<变体>-" 前缀，再截到 "-<日期>-" 之前。
-                  FILE_ARCH="${NEW_FILE#"$WRT_CONFIG"-}"
-                  FILE_ARCH="${FILE_ARCH%%"-"$WRT_DATE_DOT"-"*}"
-                  if [ "$FILE_ARCH" != "$WRT_ARCH" ]; then
-                    echo "::error::产物架构段 [$FILE_ARCH] 与 WRT_ARCH [$WRT_ARCH] 不一致（文件=$NEW_FILE）"
-                    exit 1
-                  fi
-                  mv -f "$FILE" ./upload/"$NEW_FILE"
-                  echo "[keep]   $(basename "$FILE") -> $NEW_FILE" ;;
-                *)
-                  echo "[filter] $(basename "$FILE") (slug=${IMG_SLUG:-空})" ;;
-              esac
-            done
-
-            # 发布前自检：upload 必须非空，且每个文件都命中固件文件名白名单。
-            # 上游产物结构变化时宁可构建失败，也不要发空 Release 或混进杂项。
-            UPLOAD_COUNT=$(find ./upload/ -maxdepth 1 -type f | wc -l)
-            if [ "$UPLOAD_COUNT" -eq 0 ]; then
-              echo "::error::upload 为空，未产出任何完整固件，拒绝发布"
-              exit 1
-            fi
-            for f in ./upload/*; do
-              [ -f "$f" ] || continue
-              case "$(basename "$f")" in
-                *-sysupgrade.bin|*-factory.bin|*-combined.img.gz|*-combined.vmdk|*-combined-efi.img.gz|*-combined-efi.vmdk|*-image.iso|*-image-efi.iso) ;;
-                *) echo "::error::upload 出现非固件文件：$(basename "$f")"; exit 1 ;;
-              esac
-            done
-            echo "=== 待发布固件（$UPLOAD_COUNT 个）==="
-            ls -lh ./upload/
-
-            # 固件 SHA256 表：luci-app-online-upgrade v2 的 github.rs 会依次找
-            # expected_sha256 配置 -> sha256sums / <固件>.sha256 资产 -> Release
-            # 正文里「含目标文件名的 64 位 hex 行」。CI 已过滤掉所有非固件资产，
-            # 因此把标准 sha256sum 格式（<hash>  <文件名>）写进 Release 正文，
-            # 既能让 OTA 真正比对完整性，又不新增任何资产。
-            # $GITHUB_ENV 用 heredoc 传多行值，Release body 再以环境变量引用。
-            {
-              echo "WRT_SHA256_TABLE<<WRT_SHA256_EOF"
-              echo ""
-              echo "### 固件校验（SHA256）"
-              echo ""
-              echo '```'
-              ( cd ./upload && sha256sum * )
-              echo '```'
-              echo "WRT_SHA256_EOF"
-            } >> "$GITHUB_ENV"
-
-            make clean -j$(nproc)
-          fi
+        # 产物挑选 / 重命名（<配置>-<架构>-<YY.MM.DD>-<类型>.<ext>）/ SHA256 表
+        # 全部在 .github/scripts/package-firmware.sh；命名规则与旧版逐字节一致。
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/package-firmware.sh"
 
       - name: Release Firmware
         if: env.WRT_TEST != 'true'
@@ -991,44 +678,10 @@ jobs:
         env:
           GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
         run: |
-          set -euo pipefail
-
-          REPO="${{ github.repository }}"
-          CUR_TAG="${WRT_CONFIG}-${WRT_INFO}-${WRT_BRANCH}-${WRT_DATE}"
-          PREFIX="${WRT_CONFIG}-${WRT_INFO}-${WRT_BRANCH}-"
-
-          echo ">>> 清理历史 Releases（前缀 ${PREFIX}，保留本次 ${CUR_TAG}）"
-
-          # 1. 分页拉取全部非草稿 Release（先取全量再删，避免边翻页边删除漏项）
-          ALL=$(mktemp)
-          PAGE=1
-          while :; do
-            DATA=$(gh api "repos/${REPO}/releases?per_page=100&page=${PAGE}" \
-              --jq '.[] | select(.draft==false) | "\(.id)\t\(.tag_name)"')
-            [ -z "${DATA}" ] && break
-            printf '%s\n' "${DATA}" >> "${ALL}"
-            PAGE=$((PAGE + 1))
-          done
-
-          # 2. 仅删除同组（同配置 + 同源码分支）的历史 Tag，本次 Tag 始终保留
-          DELETED=0
-          while IFS=$'\t' read -r RID RTAG; do
-            [ -z "${RID}" ] && continue
-            case "$RTAG" in
-              "$PREFIX"*) ;;
-              *) continue ;;
-            esac
-            [ "$RTAG" = "$CUR_TAG" ] && continue
-
-            echo "  [delete] ${RTAG} (id=${RID})"
-            gh api "repos/${REPO}/releases/${RID}" -X DELETE --silent || true
-            # 二次确认：部分情况下 Tag 不会随 Release 自动删除
-            gh api "repos/${REPO}/git/refs/tags/${RTAG}" -X DELETE --silent 2>/dev/null || true
-            DELETED=$((DELETED + 1))
-          done < "${ALL}"
-
-          rm -f "${ALL}"
-          echo "=== 已清理 ${DELETED} 个历史 Release，保留 ${CUR_TAG} ==="
+          # 发布成功后再清理「同配置 + 同源码分支」的历史 Release，本次 Tag 始终保留
+          bash "$GITHUB_WORKSPACE/.github/scripts/clean-old-releases.sh" \
+            --group-prefix "${WRT_CONFIG}-${WRT_INFO}-${WRT_BRANCH}-" \
+            --keep-tag "${WRT_CONFIG}-${WRT_INFO}-${WRT_BRANCH}-${WRT_DATE}"
 
       # save-always 已弃用且行为不可靠，改为独立的 restore/save 两步。
       # save 放在作业末尾并用 always()，保留「即使前面步骤失败也保存缓存」的语义；

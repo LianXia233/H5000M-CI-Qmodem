@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-# CI 项目
+# 手动单配置编译
+#
+# 选项列表与 .github/ci-config.json 保持一致（ci_config.py resolve 运行时也会校验）；
+# 源码仓库 → 分支的映射、机型/架构/变体元数据全部由该配置提供，工作流不再硬编码。
 name: WRT-BUILD
 
-# CI 计划
 on:
-  # 手动编译
   workflow_dispatch:
     inputs:
       CONFIG:
@@ -42,72 +43,53 @@ on:
         required: true
         type: boolean
 
-# CI 权限
-permissions: write-all
+permissions:
+  contents: write
+  actions: write
 
-# CI 任务
+env:
+  TZ: Asia/Shanghai
+
 jobs:
-  # 按机型与所选源码仓库自动推导「源码 + 分支」，避免仓库与分支手动组合出错
+  # 按机型与所选源码仓库校验并推导「源码 + 分支 + 架构/机型/变体元数据」
   resolve:
-    name: Resolve Source
-    # 与 WRT-CORE 保持一致，统一使用 Ubuntu 26.04
+    name: Resolve Build Target
     runs-on: ubuntu-26.04
     outputs:
+      config: ${{ steps.resolve.outputs.config }}
       source: ${{ steps.resolve.outputs.source }}
       branch: ${{ steps.resolve.outputs.branch }}
+      arch: ${{ steps.resolve.outputs.arch }}
+      model: ${{ steps.resolve.outputs.model }}
+      variant: ${{ steps.resolve.outputs.variant }}
     steps:
-      - name: Resolve Source & Branch
+      - name: Checkout Projects
+        uses: actions/checkout@v7
+
+      - name: Resolve Target
         id: resolve
         env:
-          SOURCE: ${{ inputs.SOURCE }}
           CONFIG: ${{ inputs.CONFIG }}
+          SOURCE: ${{ inputs.SOURCE }}
         run: |
-          # X86 固定使用 immortalwrt 主线 master，不受 SOURCE 选择影响
-          if [[ "$CONFIG" == X86-* ]]; then
-            RESOLVED_SOURCE=immortalwrt/immortalwrt
-            BRANCH=master
-            if [[ "$SOURCE" != "$RESOLVED_SOURCE" ]]; then
-              echo "::warning title=X86 源码已固定::X86 配置仅使用 immortalwrt/immortalwrt master，已忽略所选 '$SOURCE'"
-            fi
-          else
-            RESOLVED_SOURCE="$SOURCE"
-            case "$SOURCE" in
-              immortalwrt/immortalwrt)
-                BRANCH=master
-                ;;
-              chasey-dev/immortalwrt-mt798x-rebase)
-                BRANCH=25.12
-                ;;
-              VIKINGYFY/immortalwrt)
-                # 该仓库同时提供 main 与 owrt：MTK 机型（H5000M / AP3000M）走 owrt
-                BRANCH=owrt
-                ;;
-              *)
-                echo "::error title=Unsupported source::未知源码仓库 '$SOURCE'"
-                exit 1
-                ;;
-            esac
-          fi
-
-          echo "source=$RESOLVED_SOURCE" >> "$GITHUB_OUTPUT"
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
-          echo "源码：$RESOLVED_SOURCE @ $BRANCH" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          python3 .github/scripts/ci_config.py resolve \
+            --config "$CONFIG" --source "$SOURCE" --format gha >> "$GITHUB_OUTPUT"
+          {
+            echo "### 编译目标"
+            echo ""
+            echo "- 配置：\`$CONFIG\`"
+            echo "- 源码：\`$SOURCE\`（分支由 .github/ci-config.json 自动匹配）"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   config:
     name: ${{ inputs.CONFIG }}
     needs: resolve
-    # 调用公用编译核心 WRT-CORE.yml
     uses: ./.github/workflows/WRT-CORE.yml
     with:
-      # 编译配置
-      WRT_CONFIG: ${{ inputs.CONFIG }}
-      # 源码链接（X86 固定 immortalwrt，其余按所选仓库）
+      WRT_CONFIG: ${{ needs.resolve.outputs.config }}
       WRT_REPO: https://github.com/${{ needs.resolve.outputs.source }}.git
-      # 源码分支（由 resolve 任务按机型与仓库自动推导）
       WRT_BRANCH: ${{ needs.resolve.outputs.branch }}
-      # 源码名称
       WRT_SOURCE: ${{ needs.resolve.outputs.source }}
-      # 插件调整
       WRT_PACKAGE: ${{ inputs.PACKAGE }}
-      # 仅输出配置文件
       WRT_TEST: ${{ inputs.TEST }}

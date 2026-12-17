@@ -159,7 +159,7 @@ fi
 # 版本：三仓库变量名不统一（本仓库/H5000M 用 WRT_DATE_DOT，OpenWRT-CI 用
 # WRT_DATE_SHORT），逐个尝试并校验 YY.MM.DD 形状，都缺失时 UTC+8 现算兜底。
 FW_VERSION=""
-for cand in "${WRT_DATE_DOT:-}" "${WRT_DATE_SHORT:-}" "$(TZ=UTC-8 date +'%y.%m.%d')"; do
+for cand in "${WRT_DATE_DOT:-}" "${WRT_DATE_SHORT:-}" "$(TZ=Asia/Shanghai date +'%y.%m.%d')"; do
 	case "$cand" in
 		[0-9][0-9].[0-9][0-9].[0-9][0-9]) FW_VERSION="$cand"; break ;;
 	esac
@@ -174,7 +174,7 @@ FW_DEVICE="${WRT_CONFIG:-unknown}"
 FW_ARCH="${WRT_ARCH:-aarch64}"
 
 # 完整编译时间：精确到秒，显式标注 UTC+8（Asia/Shanghai）时区。
-if FW_BUILD_TIME="$(TZ=UTC-8 date +'%Y-%m-%dT%H:%M:%S+08:00' 2>/dev/null)" && [ -n "$FW_BUILD_TIME" ]; then
+if FW_BUILD_TIME="$(TZ=Asia/Shanghai date +'%Y-%m-%dT%H:%M:%S+08:00' 2>/dev/null)" && [ -n "$FW_BUILD_TIME" ]; then
 	:
 else
 	FW_BUILD_TIME="$(date -u +'%Y-%m-%dT%H:%M:%S+00:00')"
@@ -182,7 +182,7 @@ fi
 
 # 当天第几次编译：用 GitHub run_id（全局唯一、单调，重跑不变 → 可重复，
 # 不同 run 不撞号）；本地手跑回退 UTC+8 秒级时间戳。详见 OpenWRT-CI 同段说明。
-FW_BUILD_SEQ="seq-${GITHUB_RUN_ID:-$(TZ=UTC-8 date +'%Y%m%d%H%M%S' 2>/dev/null || date -u +'%Y%m%d%H%M%S')}"
+FW_BUILD_SEQ="seq-${GITHUB_RUN_ID:-$(TZ=Asia/Shanghai date +'%Y%m%d%H%M%S' 2>/dev/null || date -u +'%Y%m%d%H%M%S')}"
 
 FW_MARKER_DIR="./files/etc/online-upgrade"
 FW_MARKER="$FW_MARKER_DIR/firmware-version"

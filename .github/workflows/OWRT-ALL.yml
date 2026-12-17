@@ -1,54 +1,76 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-#CI项目
+# x86 全配置定时编译
+#
+# 本工作流只负责编排：构建矩阵来自 .github/ci-config.json（由 ci_config.py 生成），
+# 具体编译流程在可复用工作流 WRT-CORE.yml 中，出厂默认值在 Config/OWRT-DEFAULT.txt。
 name: OWRT-ALL
 
-#CI计划
 on:
-  #每周一定时自动编译（北京时间周一 05:00，UTC 周日 21:00）。
-  #旧版本 Releases 由 WRT-CORE 在本次固件发布成功后按分组清理，不再先清空再编译。
+  # 每周一定时自动编译（北京时间周一 05:00，UTC 周日 21:00）。
+  # 旧版本 Releases 由 WRT-CORE 在本次固件发布成功后按分组清理，不再先清空再编译。
   schedule:
     - cron: 0 21 * * 0
-  #手动编译
+  # 手动编译
   workflow_dispatch:
     inputs:
       PACKAGE:
-        description: '手动调整插件包，多个请用\n符号隔开。'
+        description: '手动调整插件包，多个请用换行隔开'
         required: false
         type: string
       TEST:
-        description: '仅输出配置文件，不编译固件。'
-        default: 'false'
+        description: '仅输出配置文件，不编译固件'
+        default: false
         required: false
         type: boolean
 
-#CI权限
-permissions: write-all
+permissions:
+  contents: write
+  actions: write
 
-#CI任务
+env:
+  TZ: Asia/Shanghai
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  matrix:
+    name: Prepare Matrix
+    runs-on: ubuntu-26.04
+    outputs:
+      matrix: ${{ steps.gen.outputs.matrix }}
+    steps:
+      - name: Checkout Projects
+        uses: actions/checkout@v7
+
+      - name: Generate Matrix
+        id: gen
+        run: |
+          set -euo pipefail
+          MATRIX="$(python3 .github/scripts/ci_config.py matrix --workflow OWRT-ALL)"
+          echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### OWRT-ALL 构建矩阵"
+            echo ""
+            echo '```json'
+            echo "$MATRIX" | python3 -m json.tool
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   config:
-    name: ${{matrix.CONFIG}}
+    name: ${{ matrix.CONFIG }}
+    needs: matrix
     strategy:
       fail-fast: false
-      #max-parallel: 3
-      matrix:
-        CONFIG: [X86-qmodem-next, X86-qmodem]
-        SOURCE: [immortalwrt/immortalwrt]
-        BRANCH: [master]
-    #调用公用编译核心WRT-CORE.yml
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     uses: ./.github/workflows/WRT-CORE.yml
     with:
-      #编译配置
-      WRT_CONFIG: ${{matrix.CONFIG}}
-      #源码链接
-      WRT_REPO: https://github.com/${{matrix.SOURCE}}.git
-      #源码分支
-      WRT_BRANCH: ${{matrix.BRANCH}}
-      #源码名称
-      WRT_SOURCE: ${{matrix.SOURCE}}
-      #插件调整
-      WRT_PACKAGE: ${{inputs.PACKAGE}}
-      #仅输出配置文件
-      WRT_TEST: ${{inputs.TEST}}
+      WRT_CONFIG: ${{ matrix.CONFIG }}
+      WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
+      WRT_BRANCH: ${{ matrix.BRANCH }}
+      WRT_SOURCE: ${{ matrix.SOURCE }}
+      WRT_PACKAGE: ${{ inputs.PACKAGE }}
+      WRT_TEST: ${{ inputs.TEST }}

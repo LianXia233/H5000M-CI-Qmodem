@@ -96,6 +96,7 @@ glob。删除 manifest 之前已把内核版本与插件列表写入 `GITHUB_ENV
 | **频宽规格（WiFi 6 · AP3000M）** | 2.4G `40MHz` · 5G `160MHz` | 802.11ax（HE），双频并发无线高吞吐 |
 | **频宽规格（WiFi 7 · H5000M）** | 2.4G `40MHz` · 5G `160MHz` | 802.11be（EHT），双频设备 5G 上限 160MHz |
 | **时区与国家代码** | `CST-8` (`Asia/Shanghai`) / `CN` | 保证时钟对齐与合规无线信道 |
+| **默认 NTP 服务器** | `ntp.tencent.com` · `time.cloudflare.com` · `ntp.aliyun.com` | 构建期写入 `config_generate`，出厂 `system.ntp.server` 仅保留这三台，上游其它默认 NTP 全部删除 |
 
 ---
 
@@ -235,7 +236,12 @@ Rust 后端用**官方 Rust SDK**（rustup stable + `aarch64-unknown-linux-musl`
 | **`MTK-AUTO.yml`** | 每周一定时 05:00 (CST) / 手动 | 自动构建并并行发布 MTK 机型（H5000M / AP3000M）的全部三版本固件 |
 | **`OWRT-ALL.yml`** | 每周一定时 05:00 (CST) / 手动 | 自动构建并并行发布 X86 平台的双版本固件 |
 | **`Auto-Clean.yml`** | 每日定时 05:00 (CST) / 手动 | 定时仅轮换 30 天以前的 Actions 日志；手动触发可清理 Releases（可选每个机型保留最新一个） |
-| **`Cache-Clean.yml`** | 每周定时 / 手动 | 回收 Actions 编译缓存，避免依赖冲突 |
+| **`Cache-Clean.yml`** | 手动（`keep-latest` 默认 / `all` 彻底清空） | 回收 Actions 编译缓存旧条目，每个前缀保留最新一份，避免依赖冲突与冷编译 |
+
+> **CI 配置解耦**：构建矩阵、源码仓库→分支映射、机型/架构/变体元数据统一由
+> [`.github/ci-config.json`](./.github/ci-config.json) 提供（`ci_config.py` 生成矩阵与校验），
+> 工作流 YAML 只做编排；apt 选源、编译环境初始化、feeds 更新、产物打包、Release/缓存/日志清理
+> 全部落在 `.github/scripts/` 下可独立测试的脚本中，并与 `OpenWRT-CI-H5000M` 仓库保持同构。
 
 > **CI 下载策略**：构建期的文件下载统一走 `.github/actions/fluxdown-download`（FluxDown CLI：
 > Range 探测分段、不支持时降为单连接、失败自动重试并校验尺寸/摘要）；`curl` 仅用于探测
@@ -261,7 +267,19 @@ Rust 后端用**官方 Rust SDK**（rustup stable + `aarch64-unknown-linux-musl`
 
 ```text
 H5000M-CI-Qmodem/
-├── .github/workflows/          # GitHub Actions 云编译流水线
+├── .github/ci-config.json      # CI 唯一配置源：矩阵 / 源码分支映射 / 机型元数据 / 默认时区与 NTP
+├── .github/scripts/            # CI 可复用脚本（与 OpenWRT-CI-H5000M 同构）
+│   ├── ci_config.py            # 读取 ci-config.json：生成 matrix / 解析构建目标
+│   ├── load-defaults.sh        # 严格加载 Config/OWRT-DEFAULT.txt（白名单键）
+│   ├── setup-build-env.sh      # 清盘 / apt 换源 / 依赖 / init 脚本 / 北京时间时区
+│   ├── select-apt-mirror.sh    # 按持续吞吐选择 apt 镜像
+│   ├── patch-init-env.py       # 上游 init_build_environment.sh 代号兼容补丁
+│   ├── update-feeds.sh         # feeds 更新与上游补丁 workaround
+│   ├── package-firmware.sh     # 产物挑选 / 重命名 / SHA256 表
+│   ├── clean-old-releases.sh   # Release 分组清理（WRT-CORE 与 Auto-Clean 共用）
+│   ├── clean-workflow-runs.sh  # 30 天前 Actions 运行记录清理
+│   └── cache-clean.sh          # Actions 缓存清理（keep-latest / all）
+├── .github/workflows/          # GitHub Actions 云编译流水线（薄编排）
 │   ├── WRT-CORE.yml            # 核心编译执行引擎
 │   ├── WRT-BUILD.yml           # 手动触发定制编译
 │   ├── MTK-AUTO.yml            # MTK 架构定时自动发版
@@ -284,6 +302,7 @@ H5000M-CI-Qmodem/
 │   ├── Packages-OnlineUpgrade.sh  # 在线升级插件导入（结构断言 + 行尾归一化）
 │   ├── OnlineUpgradePreset.sh  # 按机型生成 /etc/config/online-upgrade
 │   ├── Handles.sh              # 补丁修补、静态资源预置与依赖注入
+│   ├── patch-system-defaults.py # 注入默认时区（北京时间）与三台 NTP，删除其它 NTP
 │   └── Settings.sh             # 出厂默认 IP、Wi-Fi 与参数配置
 ├── index.html                  # 现代化固件发布聚合展示落地页
 └── README.md                   # 固件说明文档

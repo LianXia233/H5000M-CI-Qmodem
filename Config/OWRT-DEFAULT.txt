@@ -133,5 +133,11 @@ WIFI_COUNTRY=CN
 #   WRT_TIMEZONE   POSIX 格式，如 CST-8（东八区，固定 8 小时偏移的写法）
 #   WRT_ZONENAME   IANA 格式，如 Asia/Shanghai（支持夏令时的完整时区名）
 # 常用组合：CST-8 + Asia/Shanghai（北京时间）
+# 构建时由 Scripts/patch-system-defaults.py 写入 base-files/config_generate，
+# 同时屏蔽 board.json 的二次覆盖，保证出厂默认即为北京时间。
 WRT_TIMEZONE=CST-8
 WRT_ZONENAME=Asia/Shanghai
+
+# 默认 NTP 服务器（空格分隔；固件出厂 system.ntp.server 只保留这里的列表，
+# 上游默认的其它 NTP 服务器会在构建期全部删除）
+WRT_NTP_SERVERS="ntp.tencent.com time.cloudflare.com ntp.aliyun.com"

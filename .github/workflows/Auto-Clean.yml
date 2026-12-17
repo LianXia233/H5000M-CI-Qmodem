@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
+# 日常清理：过期的 Actions 运行记录 + 手动维护 Releases
+# 清理逻辑全部收敛到 .github/scripts/clean-old-releases.sh / clean-workflow-runs.sh
+# （两个仓库共用同一份脚本）。
 name: Auto-Clean
 
 on:
@@ -21,134 +24,36 @@ on:
         type: boolean
         default: false
 
-permissions: write-all
+permissions:
+  contents: write
+  actions: write
+
+env:
+  TZ: Asia/Shanghai
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   auto_clean:
-    # 统一使用 Ubuntu 26.04
     runs-on: ubuntu-26.04
     steps:
-      - name: Checkout Config (device names for keep-latest)
-        if: github.event_name == 'workflow_dispatch' && inputs.clean_releases
+      - name: Checkout Projects
         uses: actions/checkout@v7
-        with:
-          sparse-checkout: Config
 
-      - name: Clear Releases (delete all files / keep latest optional)
+      - name: Clean Releases
         if: github.event_name == 'workflow_dispatch' && inputs.clean_releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-
-          REPO="${{ github.repository }}"
-          # 默认清除全部；手动触发且勾选 keep_latest_per_device 时仅保留每个机型最新一个
-          KEEP_LATEST="${{ inputs.keep_latest_per_device }}"
-          PER_PAGE=100
-          DELETED=0
-
-          echo ">>> 开始处理 Releases（KEEP_LATEST=${KEEP_LATEST}）"
-
-          # 1. 分页拉取全部非草稿 Release，按 published_at 降序暂存到临时文件
-          ALL=$(mktemp)
-          PAGE=1
-          while :; do
-            DATA=$(gh api "repos/${REPO}/releases?per_page=${PER_PAGE}&page=${PAGE}" \
-              --jq '[.[] | select(.draft==false)] | sort_by(.published_at) | reverse | .[] | "\(.id)\t\(.tag_name)"')
-            [ -z "${DATA}" ] && break
-            printf '%s\n' "${DATA}" >> "${ALL}"
-            PAGE=$((PAGE + 1))
-          done
-
-          TOTAL=$(wc -l < "${ALL}")
-          echo "Total non-draft releases: ${TOTAL}"
-
-          # 2. 若开启 keep_latest，计算每个机型需保留的最新 Release id
-          #    机型以 Config/*.txt 中的固件配置名为准（H5000M-qmodem、H5000M-qmodem-next、
-          #    H5000M-modem-pro、X86-qmodem……），按最长前缀匹配，避免
-          #    "H5000M-qmodem" 抢先匹配 "H5000M-qmodem-next"。
-          #    旧实现按 "-immortalwrt-" 切分：Modem Pro 的 "-VIKINGYFY-owrt-" 与
-          #    chasey-dev 的标签无法切分，每个标签会各自成组，keep-latest 形同失效。
-          KEEP_IDS=""
-          if [ "${KEEP_LATEST}" = "true" ]; then
-            mapfile -t CONFIGS < <(
-              grep -lE '^CONFIG_TARGET_(DEVICE_[A-Za-z0-9_]+|x86)=y' Config/*.txt 2>/dev/null \
-                | xargs -r -n1 basename \
-                | sed 's/\.txt$//' \
-                | awk '{ print length($0) "\t" $0 }' | sort -rn | cut -f2-
-            )
-            if [ "${#CONFIGS[@]}" -eq 0 ]; then
-              echo "::error title=No device configs found::Config/*.txt 中未找到任何 CONFIG_TARGET_*=y 配置"
-              exit 1
-            fi
-            echo "Known configs: ${CONFIGS[*]}"
-
-            declare -A SEEN_CFG=()
-            while IFS=$'\t' read -r RID RTAG; do
-              [ -z "${RID}" ] && continue
-              CFG=""
-              for C in "${CONFIGS[@]}"; do
-                case "$RTAG" in
-                  "$C"-*) CFG="$C"; break ;;
-                esac
-              done
-              if [ -z "$CFG" ]; then
-                # 未知/历史标签：按去掉日期后缀的整串分组，宁可多保留也不误删
-                CFG="${RTAG%-[0-9][0-9].[0-9][0-9].[0-9][0-9]-*}"
-              fi
-              if [ -z "${SEEN_CFG[$CFG]:-}" ]; then
-                SEEN_CFG[$CFG]="$RID"
-                KEEP_IDS+="$RID"$'\n'
-              fi
-            done < "${ALL}"
-            KEEP_IDS="$(printf '%s' "$KEEP_IDS" | sed '/^$/d')"
-            echo "Keep-latest mode: keeping $(echo "${KEEP_IDS}" | wc -w | tr -d ' ') release(s)."
-          fi
-
-          # 3. 遍历并删除（keep_latest 模式下跳过需保留的）
-          while IFS=$'\t' read -r RID RTAG; do
-            [ -z "${RID}" ] && continue
-
-            if [ "${KEEP_LATEST}" = "true" ] && echo "${KEEP_IDS}" | grep -qx "${RID}"; then
-              echo "  [keep] ${RTAG} (id=${RID})"
-              continue
-            fi
-
-            echo "  [delete] ${RTAG} (id=${RID})"
-            # 删除 Release（同时会删除关联的 tag）
-            gh api "repos/${REPO}/releases/${RID}" -X DELETE --silent || true
-            # 二次确认：手动删除残留 tag（部分情况下 tag 不会随 release 自动删除）
-            gh api "repos/${REPO}/git/refs/tags/${RTAG}" -X DELETE --silent 2>/dev/null || true
-            DELETED=$((DELETED + 1))
-          done < "${ALL}"
-
-          rm -f "${ALL}"
-
-          if [ "${KEEP_LATEST}" = "true" ]; then
-            echo "=== Done: deleted ${DELETED} old release(s), kept $(echo "${KEEP_IDS}" | wc -w | tr -d ' ') latest ==="
+          if [ "${{ inputs.keep_latest_per_device }}" = "true" ]; then
+            bash .github/scripts/clean-old-releases.sh --keep-latest
           else
-            echo "=== Done: deleted ${DELETED} release(s), Releases 已清空 ==="
+            bash .github/scripts/clean-old-releases.sh --all
           fi
 
-      - name: Clean old workflow runs (keep 30 days)
+      - name: Clean Old Workflow Runs (keep 30 days)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-
-          CUTOFF_DATE=$(date -d '30 days ago' +%Y-%m-%d)
-          echo "Deleting workflow runs older than ${CUTOFF_DATE}..."
-
-          WORKFLOWS=$(gh api "repos/${{ github.repository }}/actions/workflows" --jq '.workflows[].id')
-
-          for WF_ID in ${WORKFLOWS}; do
-            OLD_RUNS=$(gh api "repos/${{ github.repository }}/actions/workflows/${WF_ID}/runs?per_page=100&status=completed" \
-              --jq ".workflow_runs | map(select(.created_at < \"${CUTOFF_DATE}\")) | .[].id")
-
-            for RUN_ID in ${OLD_RUNS}; do
-              echo "  Deleting run ${RUN_ID}..."
-              gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}" -X DELETE --silent || true
-            done
-          done
-
-          echo "=== Workflow cleanup done ==="
+        run: bash .github/scripts/clean-workflow-runs.sh --days 30

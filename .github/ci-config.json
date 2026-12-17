@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "description": "H5000M-CI-Qmodem 的唯一 CI 配置来源：构建矩阵、源码仓库→分支映射、机型元数据；工作流只做编排。",
+  "settings": {
+    "runs_on": "ubuntu-26.04",
+    "timezone": "Asia/Shanghai",
+    "default_timezone": "CST-8",
+    "default_zonename": "Asia/Shanghai",
+    "default_ntp_servers": ["ntp.tencent.com", "time.cloudflare.com", "ntp.aliyun.com"]
+  },
+  "sources": {
+    "immortalwrt/immortalwrt": { "branch": "master" },
+    "VIKINGYFY/immortalwrt": { "branch": "owrt" },
+    "chasey-dev/immortalwrt-mt798x-rebase": { "branch": "25.12" }
+  },
+  "configs": [
+    {
+      "name": "H5000M-qmodem-next",
+      "workflow": "MTK-AUTO",
+      "source": "immortalwrt/immortalwrt",
+      "arch": "aarch64",
+      "model": "Hiveton H5000M (MT5700M)",
+      "variant": "qmodem-next",
+      "allowed_sources": ["immortalwrt/immortalwrt", "VIKINGYFY/immortalwrt", "chasey-dev/immortalwrt-mt798x-rebase"]
+    },
+    {
+      "name": "H5000M-qmodem",
+      "workflow": "MTK-AUTO",
+      "source": "immortalwrt/immortalwrt",
+      "arch": "aarch64",
+      "model": "Hiveton H5000M (MT5700M)",
+      "variant": "qmodem",
+      "allowed_sources": ["immortalwrt/immortalwrt", "VIKINGYFY/immortalwrt", "chasey-dev/immortalwrt-mt798x-rebase"]
+    },
+    {
+      "name": "H5000M-modem-pro",
+      "workflow": "MTK-AUTO",
+      "source": "VIKINGYFY/immortalwrt",
+      "arch": "aarch64",
+      "model": "Hiveton H5000M (MT5700M)",
+      "variant": "modem-pro",
+      "allowed_sources": ["immortalwrt/immortalwrt", "VIKINGYFY/immortalwrt", "chasey-dev/immortalwrt-mt798x-rebase"]
+    },
+    {
+      "name": "AP3000M-qmodem-next",
+      "workflow": "MTK-AUTO",
+      "source": "immortalwrt/immortalwrt",
+      "arch": "aarch64",
+      "model": "AirPi AP3000M",
+      "variant": "qmodem-next",
+      "allowed_sources": ["immortalwrt/immortalwrt", "VIKINGYFY/immortalwrt", "chasey-dev/immortalwrt-mt798x-rebase"]
+    },
+    {
+      "name": "AP3000M-qmodem",
+      "workflow": "MTK-AUTO",
+      "source": "immortalwrt/immortalwrt",
+      "arch": "aarch64",
+      "model": "AirPi AP3000M",
+      "variant": "qmodem",
+      "allowed_sources": ["immortalwrt/immortalwrt", "VIKINGYFY/immortalwrt", "chasey-dev/immortalwrt-mt798x-rebase"]
+    },
+    {
+      "name": "AP3000M-modem-pro",
+      "workflow": "MTK-AUTO",
+      "source": "VIKINGYFY/immortalwrt",
+      "arch": "aarch64",
+      "model": "AirPi AP3000M",
+      "variant": "modem-pro",
+      "allowed_sources": ["immortalwrt/immortalwrt", "VIKINGYFY/immortalwrt", "chasey-dev/immortalwrt-mt798x-rebase"]
+    },
+    {
+      "name": "X86-qmodem-next",
+      "workflow": "OWRT-ALL",
+      "source": "immortalwrt/immortalwrt",
+      "arch": "x86-64",
+      "model": "x86 通用平台",
+      "variant": "qmodem-next",
+      "allowed_sources": ["immortalwrt/immortalwrt"],
+      "pin_source": true
+    },
+    {
+      "name": "X86-qmodem",
+      "workflow": "OWRT-ALL",
+      "source": "immortalwrt/immortalwrt",
+      "arch": "x86-64",
+      "model": "x86 通用平台",
+      "variant": "qmodem",
+      "allowed_sources": ["immortalwrt/immortalwrt"],
+      "pin_source": true
+    }
+  ]
+}

@@ -1,25 +1,40 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
+# Actions 缓存清理（逻辑在 .github/scripts/cache-clean.sh，两个仓库共用）
+#   默认 keep-latest：每个缓存前缀保留最新一份，其余旧条目删除（不触发冷编译）
+#   all：清空全部缓存（彻底清理时手动选择）
 name: Cache-Clean
 
 on:
   # 不再每周定时全量清空：那会让本周第一次编译必然冷启动（多花 20~40 分钟）。
-  # GitHub 会按 LRU 自动回收超配额缓存，需要彻底清理时手动触发本工作流即可。
+  # GitHub 会按 LRU 自动回收超配额缓存，需要清理旧条目或彻底清空时手动触发即可。
   workflow_dispatch:
+    inputs:
+      mode:
+        description: '清理模式（keep-latest 仅删旧条目并保留最新一份；all 清空全部缓存）'
+        default: 'keep-latest'
+        required: true
+        type: choice
+        options:
+          - keep-latest
+          - all
 
-permissions: write-all
+permissions:
+  contents: read
+  actions: write
 
 env:
-  GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+  TZ: Asia/Shanghai
 
 jobs:
   cleanup:
-    # 统一使用 Ubuntu 26.04
     runs-on: ubuntu-26.04
     steps:
       - name: Checkout Projects
         uses: actions/checkout@v7
 
       - name: Cache Clean
-        run: gh cache delete --all
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/cache-clean.sh --${{ inputs.mode }}

@@ -277,11 +277,19 @@ CFG_FILE="./package/base-files/files/bin/config_generate"
 sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" $CFG_FILE
 #修改默认主机名
 sed -i "s/hostname='.*'/hostname='$WRT_NAME'/g" $CFG_FILE
-#修改默认时区（由 Config/OWRT-DEFAULT.txt 的 WRT_TIMEZONE / WRT_ZONENAME 驱动）
-sed -i "s/timezone='GMT0'/timezone='${WRT_TIMEZONE:-CST-8}'/g" $CFG_FILE
-# zonename 含 "/"（Asia/Shanghai），必须换用 | 作分隔符；否则 sed 报
-# "unknown option to `s'"，时区名静默保留为 UTC（run #133 日志中即此报错）
-sed -i "s|zonename='UTC'|zonename='${WRT_ZONENAME:-Asia/Shanghai}'|g" $CFG_FILE
+
+# ===== 默认时区（北京时间）与 NTP 服务器 =====
+# 统一由 Scripts/patch-system-defaults.py 改写 generate_static_system()：
+#   - timezone='CST-8' / zonename='Asia/Shanghai'（不再依赖上游分支的默认值，
+#     immortalwrt@master 默认 GMT0/UTC，owrt 默认 CST-8/Asia/Shanghai）；
+#   - NTP 只保留 WRT_NTP_SERVERS 列表（默认 ntp.tencent.com / time.cloudflare.com /
+#     ntp.aliyun.com），上游其它 NTP 服务器全部删除；
+#   - 屏蔽 board.json 的 timezone / ntpserver 二次覆盖。
+# 脚本自带语法检查与自检，定位不到上游结构或结果不符即令构建失败。
+WRT_TIMEZONE="${WRT_TIMEZONE:-CST-8}" \
+	WRT_ZONENAME="${WRT_ZONENAME:-Asia/Shanghai}" \
+	WRT_NTP_SERVERS="${WRT_NTP_SERVERS:-ntp.tencent.com time.cloudflare.com ntp.aliyun.com}" \
+	python3 "$SCRIPT_DIR/patch-system-defaults.py" --file "$CFG_FILE" || exit 1
 
 #配置文件修改
 echo "CONFIG_PACKAGE_luci=y" >> ./.config

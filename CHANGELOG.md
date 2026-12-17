@@ -1,5 +1,36 @@
 # 更新日志
 
+## [2026-12-17] CI 配置解耦与规范化；固件默认北京时间 + 指定三台 NTP
+
+### 配置解耦
+
+- 新增 `.github/ci-config.json` 作为唯一 CI 配置来源：构建矩阵、源码仓库→分支映射、
+  机型显示名 / 架构 / 模组变体、默认时区与 NTP 列表全部集中在此；
+  `MTK-AUTO` / `OWRT-ALL` 通过新增的 `matrix` 作业调用 `.github/scripts/ci_config.py`
+  生成矩阵，`WRT-BUILD` 的 resolve 作业用同一脚本校验并解析目标，
+  新增机型 / 调整默认源码只需改配置文件，不再改多处 YAML。
+- `WRT-CORE.yml` 去掉机型 `case` 硬编码，`WRT_ARCH` / `WRT_MODEL` / `WRT_VARIANT` /
+  `WRT_INFO` 统一由 `ci_config.py resolve --format env` 输出。
+- 内联 shell 抽取到 `.github/scripts/`（与 `OpenWRT-CI-H5000M` 仓库同构、可独立测试）：
+  `load-defaults.sh`、`setup-build-env.sh`、`select-apt-mirror.sh`、`update-feeds.sh`、
+  `package-firmware.sh`、`clean-old-releases.sh`、`clean-workflow-runs.sh`、`cache-clean.sh`、
+  `ci_config.py`；`WRT-CORE` / `Auto-Clean` / `Cache-Clean` 变为薄编排。
+- 工作流规范化：统一 `permissions`（`contents: write` + `actions: write`）、顶层
+  `env.TZ: Asia/Shanghai`、`concurrency`、步骤命名；`Cache-Clean` 增加
+  `keep-latest`（默认，每个前缀保留最新一份）/ `all`（彻底清空）两种模式。
+- `Config/OWRT-DEFAULT.txt` 新增 `WRT_NTP_SERVERS` 配置项。
+
+### 固件默认时区与 NTP（产物名与 Release 标签保持不变）
+
+- 新增 `Scripts/patch-system-defaults.py`：改写 base-files `bin/config_generate` 的
+  `generate_static_system()`，强制 `timezone='CST-8'`、`zonename='Asia/Shanghai'`，
+  并将 `system.ntp.server` 默认列表替换为 `ntp.tencent.com` / `time.cloudflare.com` /
+  `ntp.aliyun.com` 三台（上游默认的其它 NTP 全部删除）；同时屏蔽 board.json 的
+  timezone / ntpserver 二次覆盖。脚本幂等、带语法检查与残留自检，上游结构变化即失败。
+- `Scripts/Settings.sh` 改用该脚本替代原先仅匹配 `GMT0`/`UTC` 的两条 sed
+  （旧逻辑在 owrt 分支已是 CST-8 时不生效且无校验）。
+- `Scripts/OnlineUpgradePreset.sh` 的 `TZ=UTC-8` 统一写作 `TZ=Asia/Shanghai`（输出等价）。
+
 ## [2026-12-07] 无线默认值注入加固：执行顺序 / 幽灵 section / 幂等 / 编译期校验
 
 ### 背景
