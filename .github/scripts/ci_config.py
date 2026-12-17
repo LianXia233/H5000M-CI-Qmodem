@@ -142,11 +142,18 @@ def cmd_resolve(data: dict, args: argparse.Namespace) -> None:
             print(f"modem={r['modem']}")
         return
     if args.format == "env":
-        # 写入 $GITHUB_ENV 的标准变量
-        print(f"WRT_ARCH={r['arch']}")
-        print(f"WRT_MODEL={r['model']}")
-        print(f"WRT_VARIANT={r['variant']}")
-        print(f"WRT_INFO={r['info']}")
+        # 写入 $GITHUB_ENV 的字面 KEY=VALUE。注意：这不是 shell 代码，禁止用 eval 执行；
+        # 模型名可能包含空格、括号或中文，调用方须逐行按首个 "=" 拆分后写入 GITHUB_ENV。
+        values = {
+            "WRT_ARCH": r["arch"],
+            "WRT_MODEL": r["model"],
+            "WRT_VARIANT": r["variant"],
+            "WRT_INFO": r["info"],
+        }
+        for key, value in values.items():
+            if "\n" in value or "\r" in value:
+                fail(f"{key} 的值包含换行，无法写入 GITHUB_ENV")
+            print(f"{key}={value}")
         return
     fail(f"不支持的输出格式：{args.format}")
 
