@@ -38,6 +38,12 @@
   触发 `command not found`、`Hiveton H5000M (MT5700M)` 触发 syntax error）；改为按
   `KEY=VALUE` 逐行校验白名单后安全赋值并原样写入 `GITHUB_ENV`。
 
+### CI 失败修复（配置漂移）
+
+- `Config/GENERAL.txt` 移除 `CONFIG_PACKAGE_proto-bonding=y`：上游 `immortalwrt` 主树与
+  packages feed 已无 `proto-bonding` 包，`defconfig` 会静默丢弃，导致
+  `check_defconfig.py` 断言失败。
+
 ## [2026-12-07] 无线默认值注入加固：执行顺序 / 幽灵 section / 幂等 / 编译期校验
 
 ### 背景
