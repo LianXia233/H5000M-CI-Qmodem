@@ -140,9 +140,23 @@ jobs:
           echo "WRT_LIST=none" >> "$GITHUB_ENV"
 
           # 架构 / 机型显示名 / 模组变体 / 源码 owner 统一由 .github/ci-config.json 提供
+          # 注意：模型名可能包含空格、中文或括号（如 "x86 通用平台"），
+          # 不能使用 eval 执行解析结果；逐行拆分为 KEY=VALUE 后安全赋值并写入 GITHUB_ENV。
           CFG_ENV="$(python3 "$GITHUB_WORKSPACE/.github/scripts/ci_config.py" resolve --config "$WRT_CONFIG" --source "$WRT_SOURCE" --format env)"
-          eval "$CFG_ENV"
-          printf '%s\n' "$CFG_ENV" >> "$GITHUB_ENV"
+          while IFS= read -r CFG_LINE; do
+            [ -n "$CFG_LINE" ] || continue
+            CFG_KEY="${CFG_LINE%%=*}"
+            CFG_VAL="${CFG_LINE#*=}"
+            case "$CFG_KEY" in
+              WRT_ARCH|WRT_MODEL|WRT_VARIANT|WRT_INFO) ;;
+              *)
+                echo "::error title=Invalid resolve output::Unexpected key: $CFG_KEY"
+                exit 1
+                ;;
+            esac
+            printf -v "$CFG_KEY" '%s' "$CFG_VAL"
+            printf '%s=%s\n' "$CFG_KEY" "$CFG_VAL" >> "$GITHUB_ENV"
+          done <<< "$CFG_ENV"
           case "$WRT_VARIANT" in
             modem-pro)
               # Rust 后端走宿主 rustup 直编：把开关注入后续所有步骤的环境

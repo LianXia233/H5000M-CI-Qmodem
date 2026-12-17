@@ -31,6 +31,13 @@
   （旧逻辑在 owrt 分支已是 CST-8 时不生效且无校验）。
 - `Scripts/OnlineUpgradePreset.sh` 的 `TZ=UTC-8` 统一写作 `TZ=Asia/Shanghai`（输出等价）。
 
+### CI 失败修复
+
+- `WRT-CORE.yml` 的「初始化构建变量」不再用 `eval` 执行 `ci_config.py resolve --format env`
+  的输出：模型名含空格、括号或中文时会被 shell 当作命令或语法解析（如 `x86 通用平台`
+  触发 `command not found`、`Hiveton H5000M (MT5700M)` 触发 syntax error）；改为按
+  `KEY=VALUE` 逐行校验白名单后安全赋值并原样写入 `GITHUB_ENV`。
+
 ## [2026-12-07] 无线默认值注入加固：执行顺序 / 幽灵 section / 幂等 / 编译期校验
 
 ### 背景
