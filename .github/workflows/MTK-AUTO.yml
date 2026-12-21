@@ -74,5 +74,9 @@ jobs:
       WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
       WRT_BRANCH: ${{ matrix.BRANCH }}
       WRT_SOURCE: ${{ matrix.SOURCE }}
-      WRT_PACKAGE: ${{ inputs.PACKAGE }}
-      WRT_TEST: ${{ inputs.TEST }}
+      # 定时触发（schedule）下 inputs 上下文为空，inputs.TEST 求值为 null。
+      # 把 null 直接传给 type: boolean 的 WRT_TEST 会在可复用工作流入参校验阶段失败，
+      # 表现为 run 只有 Prepare Matrix 成功、config 作业根本不会被创建（2026-12-21 事故）。
+      # 因此统一兜底：TEST 缺省为 false，PACKAGE 缺省为空串。
+      WRT_PACKAGE: ${{ inputs.PACKAGE || '' }}
+      WRT_TEST: ${{ inputs.TEST || false }}

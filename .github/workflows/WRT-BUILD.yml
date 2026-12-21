@@ -91,5 +91,7 @@ jobs:
       WRT_REPO: https://github.com/${{ needs.resolve.outputs.source }}.git
       WRT_BRANCH: ${{ needs.resolve.outputs.branch }}
       WRT_SOURCE: ${{ needs.resolve.outputs.source }}
-      WRT_PACKAGE: ${{ inputs.PACKAGE }}
-      WRT_TEST: ${{ inputs.TEST }}
+      # inputs 可能缺省为 null：传给 type: boolean 的 WRT_TEST 会触发入参类型校验失败，
+      # 故与 MTK-AUTO / OWRT-ALL 保持一致，统一兜底（false / 空串）。
+      WRT_PACKAGE: ${{ inputs.PACKAGE || '' }}
+      WRT_TEST: ${{ inputs.TEST || false }}
