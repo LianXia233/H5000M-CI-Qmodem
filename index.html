@@ -205,7 +205,7 @@
             <ul style="margin-top:6px; padding-left:18px;">
               <li><strong>已安装本固件用户</strong>：推荐直接使用后台 <code>系统 → 在线升级</code>，内置设备唯一锚点自动匹配对应 Release，保留配置直升。</li>
               <li><strong>H5000M / AP3000M 初次刷入</strong>：下载对应机型的 <code>*-sysupgrade.bin</code>，通过 U-Boot Web 恢复页面或原系统升级入口刷入。</li>
-              <li><strong>x86 软路由安装</strong>：推荐使用 <code>squashfs-combined-efi.img.gz</code> 解压写入，亦提供 <code>.vmdk</code> 与 <code>.iso</code> 镜像。</li>
+              <li><strong>x86 软路由安装</strong>：UEFI 引导推荐使用 <code>*-combined-efi.img.gz</code> 解压写入，Legacy BIOS 请使用 <code>*-combined.img.gz</code>；亦提供 <code>.vmdk</code> 与 <code>.iso</code> 镜像。</li>
             </ul>
           </div>
         </div>
@@ -217,7 +217,7 @@
         <div class="section-header">
           <span class="section-tag">HARDWARE ECOSYSTEM</span>
           <h2 class="section-title">硬件支持与平台架构矩阵</h2>
-          <p class="section-desc">QModem 配置基于 ImmortalWrt 官方主线 Master 分支编译；H5000M / AP3000M 的 Modem Pro 统一版基于 VIKINGYFY/immortalwrt 的 owrt 分支。</p>
+          <p class="section-desc">定时构建中 QModem / QModem Next 默认基于 ImmortalWrt 官方 Master 分支、Modem Pro 默认基于 VIKINGYFY/immortalwrt 的 owrt 分支；手动构建可按配置选择多套允许源码（分支自动匹配，X86 固定官方 Master）。</p>
         </div>
 
         <div class="grid-3">
@@ -442,7 +442,7 @@
           <div class="ci-step-card glass-card">
             <div class="ci-step-badge">3</div>
             <div class="ci-step-title">触发 WRT-BUILD</div>
-            <div class="ci-step-desc">选择机型模板（如 <code>H5000M-qmodem-next</code>），按需填写后台 IP 或 Wi-Fi 参数。</div>
+            <div class="ci-step-desc">选择机型配置与源码仓库（分支自动匹配），可按需追加 PACKAGE 插件包（TEST 默认 false 直接编译正式固件）。</div>
           </div>
           <div class="ci-step-card glass-card">
             <div class="ci-step-badge">4</div>

@@ -1,324 +1,383 @@
+<a id="top"></a>
 <div align="center">
 
-# 🚀 H5000M & AP3000M & X86_64 · ImmortalWrt 定制固件
+<img src="docs/assets/readme-banner.svg" width="100%" alt="H5000M-CI-Qmodem 云编译矩阵">
 
-**基于 ImmortalWrt 主线源码 · 专为 5G CPE、Wi-Fi 路由器与软路由量身打造的自动化云编译生态**
+[![](https://img.shields.io/github/actions/workflow/status/LianXia233/H5000M-CI-Qmodem/MTK-AUTO.yml?branch=main&label=MTK-AUTO&color=6366F1)](https://github.com/LianXia233/H5000M-CI-Qmodem/actions/workflows/MTK-AUTO.yml) [![](https://img.shields.io/github/actions/workflow/status/LianXia233/H5000M-CI-Qmodem/OWRT-ALL.yml?branch=main&label=OWRT-ALL&color=8B5CF6)](https://github.com/LianXia233/H5000M-CI-Qmodem/actions/workflows/OWRT-ALL.yml) [![](https://img.shields.io/badge/%E6%A8%A1%E7%BB%84%E6%96%B9%E6%A1%88-3%20%E7%A7%8D%E8%B7%AF%E7%BA%BF-6366F1)](#stacks) <br/>
+[![](https://img.shields.io/badge/ImmortalWrt-master%20%2F%20owrt%20%2F%2025.12-blueviolet)](#sources) [![](https://img.shields.io/github/license/LianXia233/H5000M-CI-Qmodem?color=22C55E)](LICENSE) [![](https://img.shields.io/github/stars/LianXia233/H5000M-CI-Qmodem?style=flat&color=F59E0B)](https://github.com/LianXia233/H5000M-CI-Qmodem/stargazers)
 
-[![ImmortalWrt Master](https://img.shields.io/badge/ImmortalWrt-master%20(Mainline)-brightgreen?logo=openwrt&logoColor=white&style=flat-square)](https://github.com/immortalwrt/immortalwrt)
-[![MediaTek Filogic](https://img.shields.io/badge/Platform-MediaTek%20Filogic-FF6B35?style=flat-square)](#-一-硬件支持与固件矩阵)
-[![x86_64](https://img.shields.io/badge/Platform-x86__64-informational?style=flat-square)](#-一-硬件支持与固件矩阵)
-[![Cellular QModem](https://img.shields.io/badge/Modem-QModem%20%7C%20Modem%20Pro-8b5cf6?style=flat-square)](#-二-模组方案对比与选型)
-[![CI Build](https://img.shields.io/github/actions/workflow/status/LianXia233/H5000M-CI-Qmodem/WRT-BUILD.yml?branch=main&label=CI%20Build&style=flat-square&logo=githubactions&logoColor=white)](https://github.com/LianXia233/H5000M-CI-Qmodem/actions)
-[![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square&logo=gnu&logoColor=white)](LICENSE)
+**基于 ImmortalWrt 的云编译固件矩阵：Hiveton H5000M · AirPi AP3000M · x86_64 × 三种模组管理路线**
 
-<p align="center">
-  <b>全面支持 Hiveton H5000M（MT7987A + MT7996E + MT5700M）、AirPi AP3000M（MT7981B）与通用 X86_64 设备</b><br>
-  集成 QModem Next 现代化前端、经典 QModem 与 Modem Pro 统一模组方案，提供一键在线无损 OTA 升级
-</p>
+[📥 **GitHub Releases**](https://github.com/LianXia233/H5000M-CI-Qmodem/releases) · [🌐 **在线固件门户**](https://lianxia233.github.io/H5000M-CI-Qmodem/) · [⚙️ **Actions 构建中心**](https://github.com/LianXia233/H5000M-CI-Qmodem/actions) · [📋 **更新日志**](CHANGELOG.md)
+
+[核心亮点](#overview) · [构建矩阵](#matrix) · [模组方案](#stacks) · [刷机指南](#quickstart) · [在线升级](#ota) · [工作流](#workflows) · [出厂默认](#defaults) · [二次定制](#customize) · [常见问题](#faq)
 
 </div>
 
 ---
 
-## 🌟 核心特性亮点
+## <a id="overview"></a>✨ 核心亮点
 
-- ⚡ **纯正官方主线与定制分支融合**：QModem 全系配置直接对接 [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt) 官方 `master` 主线分支；Modem Pro 方案则基于成熟稳定的 [VIKINGYFY/immortalwrt](https://github.com/VIKINGYFY/immortalwrt) `owrt` 分支构建。
-- 📶 **QModem 双前端架构**：
-  - **`*-qmodem-next`（现代版）**：采用全响应式 JavaScript 现代前端，集成 `sms-forwarder-next` 短信转发中心，交互丝滑。
-  - **`*-qmodem`（传统版）**：经典 LuCI 架构与深度汉化界面，配合 `sms-tool` 原生命令行工具，稳定高效。
-- 🛰️ **Modem Pro 统一模组方案（H5000M / AP3000M 专享）**：提供 `H5000M-modem-pro` 与 `AP3000M-modem-pro` 独立配置，引入 [modem-pro-unified](https://github.com/LianXia233/modem-pro-unified) 栈——由 Rust 守护进程 `modemd` 原生接管 QMI/MBIM 拨号，搭配 ucode 世代 LuCI 界面，彻底剥离 QModem 冗余组件。
-- 🔄 **硬件级在线 OTA 升级 (`luci-app-online-upgrade`)**：固件内置设备特征唯一锚点，自动识别并匹配对应 Release，支持保留配置无缝一键直升，内置国内加速镜像。
-- 🛠️ **AP3000M 射频自动注入**：采用开源 `mt76` 驱动栈，首次启动自动灌装 EEPROM 校准数据并绑定物理 MAC，彻底根治出厂 factory 分区丢失导致无 Wi-Fi 的难题。
-- ❄️ **CPE 专属硬件控制套件**：集成 CPU + 基带双温区风扇 PWM 阶梯调速、网络模式秒级切换与双链路故障倒换。
+- **多平台 × 多方案矩阵**：8 个独立编译配置覆盖 5G CPE 旗舰 **Hiveton H5000M**（MT7987A，Wi-Fi 7）、高性价比 **AirPi AP3000M**（MT7981B，Wi-Fi 6）与通用 **x86_64** 软路由，每款硬件提供不同组合的蜂窝模组管理栈。
+- **配置与编排彻底解耦**：`.github/ci-config.json` 是唯一配置源，集中声明源码分支映射、机型架构、默认源码与源码白名单；工作流 YAML 只负责触发与调用。
+- **模组栈源头隔离**：`qmodem-next` / `qmodem` 走本地 QModem `src-link` feed；`modem-pro` 独立引入 `modem-pro-unified` 单包并跳过 QModem 克隆与 feed 注册，避免依赖链串包。
+- **编译与打包提速**：宿主 rustup 直编 Rust 后端（`modemd` 开启 `MODEM_PRO_HOST_RUST=1` 免编 OpenWrt `rust/host`；AP3000M 风扇守护进程预编译；`online-upgrade` 官方 Rust SDK 交叉编译），配合工具链 / ccache / `dl` 多级缓存。
+- **安全发布与回滚保障**：先发布成功再按分组清理旧 Release（编译失败历史固件原样保留）；`SHA256` 直接写入 Release 正文，配合内置 `luci-app-online-upgrade` v2.7 规则实现一键 OTA。
+- **友好开箱体验**：默认 **Vantage** 主题（同时预装 Aurora 主题）、`OWRT` Wi-Fi、完整网络热备（`luci-app-h5000m-netmode`）、HomeProxy、EasyTier 与中文 TTYD Web 终端。
 
 ---
 
-## 🎯 一、 硬件支持与固件矩阵
+## <a id="matrix"></a>🖥️ 硬件与构建矩阵
 
-| 目标机型 | 平台架构 / 核心 SoC | 硬件形态与特性 | Wi-Fi 驱动栈 | 源码基线与分支 |
-| :--- | :--- | :--- | :---: | :--- |
-| **`H5000M`** | MediaTek Filogic (MT7987A + MT7996E) | Hiveton H5000M 5G CPE（鼎桥 MT5700M） | ✅ Wi-Fi 7 (BE) | QModem: `immortalwrt` (`master`)<br>Modem Pro: `VIKINGYFY` (`owrt`) |
-| **`AP3000M`** | MediaTek Filogic (MT7981B + MT7976C) | AirPi AP3000M Wi-Fi 6 路由器 | ✅ Wi-Fi 6 (AX · mt76) | QModem: `immortalwrt` (`master`)<br>Modem Pro: `VIKINGYFY` (`owrt`) |
-| **`X86`** | x86_64 通用架构 | 工控机 / 软路由 / 物理 PC / 虚拟机 | — | `immortalwrt/immortalwrt` (`master`) |
+### <a id="sources"></a>源码仓库与分支映射
 
-### 固件产物命名规则
+源码 → 分支的绑定由 `ci-config.json` 中的 `sources` 维护，手动构建只需选源码仓库，分支自动匹配，无需手填分支名：
 
-Release 产物统一按 `机型-模组插件-编译日期[-镜像类型].扩展名` 命名：
-`机型-模组插件` 即编译配置名 `WRT_CONFIG`（如 `H5000M-qmodem-next`），
-编译日期取构建当天 `YYYYMMDD`（`Asia/Shanghai`）。仅凭文件名即可分辨同机型的
-QModem Next / QModem / Modem Pro 三套变体，无需再对照 Release 标签。
-
-**Release 只发布可直接刷写的完整固件**，命名示例：
-
-| 产物 | 文件名示例 |
-| :--- | :--- |
-| MTK sysupgrade 固件（Next） | `H5000M-qmodem-next-20261109-sysupgrade.bin` |
-| MTK sysupgrade 固件（传统版） | `H5000M-qmodem-20261109-sysupgrade.bin` |
-| MTK sysupgrade 固件（Modem Pro） | `H5000M-modem-pro-20261109-sysupgrade.bin` |
-| X86 UEFI 镜像 | `X86-qmodem-next-20261109-combined-efi.img.gz` |
-| X86 Legacy BIOS 镜像 | `X86-qmodem-next-20261109-combined.img.gz` |
-| X86 VMware 虚拟磁盘（UEFI / BIOS） | `X86-qmodem-next-20261109-combined-efi.vmdk` / `-combined.vmdk` |
-| X86 ISO 镜像（UEFI / BIOS） | `X86-qmodem-next-20261109-image-efi.iso` / `-image.iso` |
-
-- **镜像类型后缀不可省**：X86 单次构建产出 6 个完整镜像（EFI / BIOS 的
-  `img.gz`、`vmdk`、`iso`），去掉后会互相覆盖；
-- 源码仓库、分支、`wifi-yes` 与精确到秒的时间戳不再塞进文件名，仍完整保留在
-  Release 标签与描述中；
-- Release 标签格式不变：`<配置名>-<源码owner>-<分支>-<YY.MM.DD-HH.MM.SS>`。
-
-#### 非固件文件过滤
-
-`Package Firmware` 按镜像类型白名单精确挑选，**以下文件只留在构建机、不进 Release**：
-
-| 类别 | 典型文件 | 不发布的原因 |
+| 源码仓库 | 分支 | 说明 |
 | :--- | :--- | :--- |
-| 文本元数据 | `*.manifest`、`*.config.txt`、`*.buildinfo`、`*.json`、`sha256sums` | 构建期已把内核版本 / 插件列表写进 Release 描述，无需再附文件 |
-| 内核 / 根文件系统散件 | `*-kernel.bin`、`*-rootfs.img.gz`、`*-rootfs.tar.gz`、`*-targz-rootfs.tar.gz` | 单独不可刷写，仅供开发者二次拼包 |
-| 引导辅助小 bin | `mt798x-ram-*-bl2.bin` 等 DDR 训练辅助镜像 | 不可直接刷写；旧的「<2MB 即非固件」体积启发式会漏掉大体积辅助文件、误删小体积合法固件 |
+| [`immortalwrt/immortalwrt`](https://github.com/immortalwrt/immortalwrt) | `master` | ImmortalWrt 官方主线，绝大多数配置的默认源码 |
+| [`VIKINGYFY/immortalwrt`](https://github.com/VIKINGYFY/immortalwrt) | `owrt` | VIKINGYFY 定制主线，`modem-pro` 定时构建默认源码 |
+| [`chasey-dev/immortalwrt-mt798x-rebase`](https://github.com/chasey-dev/immortalwrt-mt798x-rebase) | `25.12` | MTK Filogic 重定基线分支，H5000M / AP3000M 手动构建可选 |
 
-CI 另有两道闸门兜底：打包结束前自检 `upload/` 非空且每个文件都命中固件文件名
-白名单，不满足即构建失败；`softprops/action-gh-release` 的 `files` 也只列白名单
-glob。删除 manifest 之前已把内核版本与插件列表写入 `GITHUB_ENV`，Release 描述不受影响。
+### 8 个编译配置一览
+
+| `CONFIG`（配置名 / 固件前缀） | 硬件平台 | 模组管理路线 | 定时默认源码 | 手动可选源码 | 定时工作流 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `H5000M-qmodem-next` | Hiveton H5000M · Wi-Fi 7 | QModem Next | `immortalwrt/master` | 3 个源码均可 | `MTK-AUTO` |
+| `H5000M-qmodem` | Hiveton H5000M · Wi-Fi 7 | 经典 QModem | `immortalwrt/master` | 3 个源码均可 | `MTK-AUTO` |
+| `H5000M-modem-pro` | Hiveton H5000M · Wi-Fi 7 | Modem Pro | `VIKINGYFY/owrt` | 3 个源码均可 | `MTK-AUTO` |
+| `AP3000M-qmodem-next` | AirPi AP3000M · Wi-Fi 6 | QModem Next | `immortalwrt/master` | 3 个源码均可 | `MTK-AUTO` |
+| `AP3000M-qmodem` | AirPi AP3000M · Wi-Fi 6 | 经典 QModem | `immortalwrt/master` | 3 个源码均可 | `MTK-AUTO` |
+| `AP3000M-modem-pro` | AirPi AP3000M · Wi-Fi 6 | Modem Pro | `VIKINGYFY/owrt` | 3 个源码均可 | `MTK-AUTO` |
+| `X86-qmodem-next` | 通用 x86_64 · UEFI/BIOS | QModem Next | `immortalwrt/master` | 固定 `immortalwrt/master`（`pin_source`） | `OWRT-ALL` |
+| `X86-qmodem` | 通用 x86_64 · UEFI/BIOS | 经典 QModem | `immortalwrt/master` | 固定 `immortalwrt/master`（`pin_source`） | `OWRT-ALL` |
+
+> [!NOTE]
+> - **定时与手动的源码默认值不同**：定时任务（`MTK-AUTO`）按各配置默认源码构建 6 个 MTK 目标；手动 `WRT-BUILD` 的 `SOURCE` 下拉默认选中 `immortalwrt/immortalwrt`。手动编译 `*-modem-pro` 若希望沿用 `owrt` 分支，请在下拉里选择 `VIKINGYFY/immortalwrt`（其他允许源码同样受支持）。
+> - **X86 锁定源码**：两个 `X86-*` 配置声明了 `pin_source: true`。手动触发若误选其他源码，`ci_config.py` 不会报错中断，而是输出 `::warning` 并自动强制改回 `immortalwrt/immortalwrt`；X86 不提供 `modem-pro` 配置。
 
 ---
 
-## ⚙️ 默认出厂网络配置
+## <a id="stacks"></a>📡 三种模组管理方案对比
 
-系统出厂参数由 [`Config/OWRT-DEFAULT.txt`](./Config/OWRT-DEFAULT.txt) 声明管理，可在编译时直接读取注入：
+| 对比维度 | QModem Next | 经典 QModem | Modem Pro（统一版） |
+| :--- | :--- | :--- | :--- |
+| 配置后缀 | `*-qmodem-next` | `*-qmodem` | `*-modem-pro`（仅 H5000M / AP3000M） |
+| LuCI 主包 | `luci-app-qmodem-next` | `luci-app-qmodem` + `luci-i18n-qmodem-zh-cn` | `modem-pro`（单一融合包） |
+| 界面形态 | 现代响应式 JS 前端 | 经典 LuCI 表单界面 | ucode / JS 界面（移动网络 → 5G 终端） |
+| 后端与协议 | QModem 核心 + `ubus-at-daemon` / QMI 驱动 | QModem 核心（含移远定制 `quectel-CM-5G-M` 选项） | Rust 守护进程 `modemd`，原生接管 QMI / MBIM 并经 netifd 纳管 |
+| 短信组件 | `sms-forwarder-next` 短信转发中心 | `sms-tool` / `sms-tool_q` | `modemd` 内置管理（不依赖 QModem 短信栈） |
+| 叠加配置片段 | `Config/QMODEM-NEXT.txt` | `Config/QMODEM.txt` | `Config/MODEM-PRO.txt` |
+| 默认源码（定时） | `immortalwrt/master` | `immortalwrt/master` | `VIKINGYFY/owrt` |
+| 包源隔离 | 克隆 [`FUjr/QModem`](https://github.com/FUjr/QModem) 并注册本地 feed | 同左 | **完全跳过** QModem 克隆与 feed 注册；改从 [`LianXia233/modem-pro-unified`](https://github.com/LianXia233/modem-pro-unified) 生成独立 feed |
 
-| 配置项 | 默认出厂值 | 说明 |
-| :--- | :--- | :--- |
-| **后台管理地址** | `192.168.10.1` | Web 管理页面 IPv4 入口 |
-| **管理登录账号/密码** | `root` / **空（无密码）** | 首次进入后建议设置强密码 |
-| **系统主机名** | `OWRT` | 本地局域网主机标识符 |
-| **默认 Wi-Fi SSID** | `OWRT` | 2.4G 与 5G 双频合一名称 |
-| **默认 Wi-Fi 密钥** | `12345678` | WPA/WPA2 混合加密 |
-| **频宽规格（WiFi 6 · AP3000M）** | 2.4G `40MHz` · 5G `160MHz` | 802.11ax（HE），双频并发无线高吞吐 |
-| **频宽规格（WiFi 7 · H5000M）** | 2.4G `40MHz` · 5G `160MHz` | 802.11be（EHT），双频设备 5G 上限 160MHz |
-| **时区与国家代码** | `CST-8` (`Asia/Shanghai`) / `CN` | 保证时钟对齐与合规无线信道 |
-| **默认 NTP 服务器** | `ntp.tencent.com` · `time.cloudflare.com` · `ntp.aliyun.com` | 构建期写入 `config_generate`，出厂 `system.ntp.server` 仅保留这三台，上游其它默认 NTP 全部删除 |
+- **Modem Pro 的 Rust 直编加速**：构建环境变量注入 `MODEM_PRO_HOST_RUST=1` / `CONFIG_MODEM_PRO_HOST_RUST=y`，由 Runner 宿主 rustup 直接编译 `modemd`，避免 OpenWrt 从源码构建整套 `rust/host` 工具链（节省 1.5～3 小时量级的工具链开销）。`MODEM-PRO.txt` 同时将 `qmodem`、`luci-app-qmodem*`、`sms-tool*`、`ubus-at-daemon`、`sms-forwarder-next` 等全部显式设为 `n` 并追加配置自检。
+- **通用核心配置**：`Config/GENERAL.txt` 默认带入 HomeProxy、网络模式热备（`luci-app-h5000m-netmode`）、EasyTier、迷你磁盘管理、Samba4、自动重启、TTYD 与 `luci-app-online-upgrade`，并显式关闭原生的 `luci-app-attendedsysupgrade`。
+- **风扇散热配套**：
+  - **H5000M**：`Config/H5000M-*.txt` 启用 `luci-app-h5000m-fancontrol` 双温感风扇调速，搭配 `kmod-cryptodev`、`kmod-tls` 硬件加速模块。
+  - **AP3000M**：三个变体均启用 `luci-app-airpi-fancontrol`；CI 用 Runner rustup 预编译 Rust 守护进程 `airpi-fanctl` 跳过源码构建 `rust/host`，预编译失败时自动回退常规源码编译，不影响固件产出。
 
 ---
 
-## 🧩 二、 模组方案对比与选型
+## <a id="quickstart"></a>🚀 下载与刷机指南
 
-针对不同用户的操作习惯与架构偏好，项目提供三套并列互斥的固件变体：
+### 1. 认准产物文件名（v2.7 命名规则）
 
-### 1. QModem 方案对比 (`*-qmodem-next` vs `*-qmodem`)
+所有可直接刷写的完整固件统一命名为：
 
-| 评估维度 | `*-qmodem-next`（现代版） | `*-qmodem`（传统版） |
+```text
+<WRT_CONFIG>-<WRT_ARCH>-<YY.MM.DD>-<镜像类型>.<扩展名>
+```
+
+- **架构段**：H5000M / AP3000M 为 `aarch64`，x86 为 `x86-64`（注意 x86 段含连字符，如 `X86-qmodem-next-x86-64-...`）。
+- **日期段**：北京时间点分日期 `YY.MM.DD`（如 `26.12.21`）。
+- **白名单过滤**：仅保留 `sysupgrade` / `factory` / `combined` / `combined-efi` / `image` / `image-efi` 类型；`buildinfo`、`manifest`、内核散件、`sha256sums` 等一律剔除。
+- **真实资产示例**（已对照 Releases 实测）：
+  - `H5000M-qmodem-next-aarch64-26.12.21-sysupgrade.bin`
+  - `H5000M-modem-pro-aarch64-26.12.21-sysupgrade.bin`
+  - `AP3000M-qmodem-aarch64-26.12.21-sysupgrade.bin`
+
+### 2. 校验 SHA256
+
+仓库**不单独上传 `.sha256` 文件**，而是把标准 `sha256sum` 表格写入每个 Release 正文的代码块。下载后可在本地核对：
+
+```bash
+# Linux：将 Release 正文代码块里的两行保存为 SHA256SUMS 后执行
+sha256sum -c SHA256SUMS
+
+# 或直接对单文件手工比对
+sha256sum H5000M-qmodem-next-aarch64-26.12.21-sysupgrade.bin
+```
+
+### 3. 各平台刷写建议
+
+| 平台 | 推荐文件 | 刷写方式与注意事项 |
 | :--- | :--- | :--- |
-| **前端架构** | 响应式现代化 JavaScript 组件，UI 流畅无重载刷新 | 经典 LuCI CBI / JS 表单页面 |
-| **短消息生态** | 深度整合 `sms-forwarder-next` 现代转发中心 | 配合 `sms-tool` 与 `sms-tool_q` 基础管理 |
-| **本地化方案** | 现代化模块原生国际化设计 | 完整匹配 `luci-i18n-qmodem-zh-cn` 语言包 |
-| **共用核心** | 统一搭载 `qmodem` 核心引擎、`ubus-at-daemon` 与通用 QMI 驱动栈 | 同左 |
-| **隔离策略** | 锁定 `kmod-usb-net-qmi-wwan`，两套前端在固件中绝不交叉混编 | 同左 |
-
-### 2. Modem Pro 统一模组方案 (`*-modem-pro`，MTK 机型专享)
-
-`H5000M-modem-pro` 与 `AP3000M-modem-pro` 是独立演进的第三套方案，完全剥离 QModem：
-
-| 评估维度 | `*-modem-pro` 方案特征 |
-| :--- | :--- |
-| **支持机型** | `H5000M-modem-pro`（MT7987A）与 `AP3000M-modem-pro`（MT7981B） |
-| **源码分支** | 基于 `VIKINGYFY/immortalwrt` 的 `owrt` 稳定分支构建 |
-| **拨号与管控栈** | [modem-pro-unified](https://github.com/LianXia233/modem-pro-unified) 统一栈，单一顶层包 `modem-pro` |
-| **后端引擎** | **Rust 守护进程 `modemd`**，原生处理 QMI / MBIM 协议拨号，经 netifd 协议纳管 |
-| **前端交互** | ucode / JS 现代 LuCI 前端（菜单：**移动网络 → 5G 终端**），由 `modemd` 提供高性能 ubus 接口 |
-| **与 QModem 关系** | **彻底剔除 QModem**：Next 前端、传统前端、通用界面与 `qmodem` 底层全数移除，零代码冗余 |
-| **编译机制** | 宿主 rustup 直编（`MODEM_PRO_HOST_RUST=1`），跳过 feeds 源码编译 rust/host，秒级构建 |
+| **Hiveton H5000M** | `H5000M-<变体>-aarch64-<YY.MM.DD>-sysupgrade.bin` | 原 OpenWrt/ImmortalWrt 系统用「系统 → 备份与升级」刷入；救砖可用 U-Boot Web 恢复页。跨模组方案切换建议**不保留配置**（刷机后重新配置拨号与网络）。 |
+| **AirPi AP3000M** | `AP3000M-<变体>-aarch64-<YY.MM.DD>-sysupgrade.bin` | 同上；跨源码家族刷机后若后台打不开或不能上网，优先检查下文 **LAN/WAN 网口映射**。 |
+| **x86_64（UEFI）** | `X86-<变体>-x86-64-<YY.MM.DD>-combined-efi.img.gz` | 解压后用 `dd` / balenaEtcher / Rufus 写入磁盘（在线 OTA 也默认匹配此文件）。 |
+| **x86_64（Legacy BIOS）** | `X86-<变体>-x86-64-<YY.MM.DD>-combined.img.gz` | **Legacy BIOS 机型必须使用 `combined`，切勿使用 `combined-efi`**，二者分区表与引导方式不同。 |
+| **虚拟机 / 安装介质** | `*-combined.vmdk`（VMware）/ `*-image-efi.iso`（UEFI ISO）/ `*-image.iso`（Legacy ISO） | 每个 X86 Release 一次产出 6 个镜像格式；`image*.iso` 适合挂载安装，`vmdk` 可直接导入虚拟机。 |
 
 > [!WARNING]
-> **AP3000M 固件互刷注意（网口映射相反）**：
-> `AP3000M-qmodem-next` / `AP3000M-qmodem`（基于官方 `master`）与 `AP3000M-modem-pro`（基于 `VIKINGYFY/owrt`）两套源码对 AP3000M 的 **LAN / WAN 网口映射是相反的**！在两类固件之间互刷后，若发现无法上网或无法打开后台，只需将原 LAN 口的网线换插到 WAN 口（或反之）即可，系统内部配置无需修改。
+> **AP3000M 的 LAN / WAN 网口映射随源码而变**
+> 基于 `immortalwrt/immortalwrt` 与 `VIKINGYFY/immortalwrt` 两套源码编译出的 AP3000M 固件，板级 LAN/WAN 口定义相反。若互刷后打不开后台或无法上网，**先把网线交换插到另一个网口试试**，再登录后台「网络 → 接口」核对。
+
+<details>
+<summary><strong>🔧 展开查看：AP3000M 开机 EEPROM 自动修复机制</strong></summary>
+
+仓库内置 `AP3000M-EEPROM/` 模板与脚本，由 `Scripts/Handles.sh` 在 `WRT_CONFIG` 含 `AP3000M` 时注入 OpenWrt overlay 目录（`files/lib/firmware/mediatek/mt7981_eeprom_mt7976_dbdc.bin` 与 `files/etc/uci-defaults/99-ap3000m-eeprom`），随首次开机自动执行一次（成功后由 OpenWrt 自动移除该 uci-defaults 脚本）：
+
+1. **双重守卫**：仅当块设备 `/dev/mmcblk0p2` 与固件内 EEPROM 模板同时存在时才执行；读取 eMMC factory 分区**前 4 字节**，若等于芯片标识 `81 79 00 00` 说明出厂 EEPROM 已初始化，直接跳过（非全零但芯片标识缺失的异常分区才会进入写入流程）。
+2. **设备 MAC 派生**：优先读取 `eth0` MAC，缺失则回退 `lan1` MAC，再缺失兜底 `00:00:00:00:00:01`；将基础 MAC 写入模板**偏移 4**，将基础 MAC **末 3 字节 +1（满 255 自动向高位进位）** 写入**偏移 10** 作为第二射频口 MAC。
+3. **写入与冗余备份**：写入前先校验内存副本头部芯片标识 `81 79 00 00`，通过后以 `bs=4096 count=1 conv=notrunc` 写入 `/dev/mmcblk0p2`，并同步回写 `$TPL` 固件文件保证 mt76 加载路径一致；失败会非零退出且中止写入。
+4. **5G 无线修正**：自动把 `radio1`（MT7976 DBDC 的 5G 射频口）设为 `band='5g'`、`channel='36'` 并 reload 无线；`htmode` 默认 `HE160`，且 `Handles.sh` 在构建时会按 `OWRT-DEFAULT.txt` 的 `WIFI_5G_WIDTH` 自动替换（如频宽设为 `80` 则写为 `HE80`）。
+
+</details>
 
 ---
 
-## 🛠️ 三、 核心专属套件详解
+## <a id="ota"></a>🔄 在线升级（OTA）规则说明
 
-### 1. 固件在线 OTA 升级 (`luci-app-online-upgrade`)
+固件内置 [`luci-app-online-upgrade`](https://github.com/LianXia233/luci-app-online-upgrade)（Rust 后端），出厂预设由 `Scripts/OnlineUpgradePreset.sh` 在构建期按本次真实编译变量动态生成（写入 `/etc/config/online-upgrade`），并附带 `/etc/online-upgrade/firmware-version` 版本标记文件。
 
-全机型（H5000M / AP3000M / X86 共 8 个配置）默认内置 v2 版本（Rust 后端 + rpcd 接口），
-源码取自 [LianXia233/luci-app-online-upgrade](https://github.com/LianXia233/luci-app-online-upgrade)：
+### v2.7 核心规则：`tag` 与 `tag_rule` 解耦
 
-- **按机型锁定升级源**：构建期由 `Scripts/OnlineUpgradePreset.sh` 生成
-  `/etc/config/online-upgrade`，其中 `repo` / `tag` / `firmware_pattern` 与本次产物一一对应，
-  不会把 X86 的镜像刷进 MTK 机型；
-- **资产名精确匹配**：`firmware_pattern` 直接锚定编译配置名
-  （如 `^H5000M-qmodem-next-[0-9]+-sysupgrade\.bin$`），X86 固定取 UEFI 镜像
-  `^X86-qmodem-next-[0-9]+-combined-efi\.img\.gz$`；配置名含机型与模组插件，
-  因此同机型三套变体之间不会互相误匹配；
-- **国内下载加速**：预设 `proxy` 为 `https://gh.acg2.mom/`，配合 Rust 后端的
-  分块并发下载（`dl_workers` / `dl_chunk_mb` / `dl_stall_sec` / `dl_retries`）；
-- **自动重装守卫与安装路径一致**：`90-online-upgrade-auto` 用 `-x /usr/bin/online-upgrade`
-  判定插件是否存在（上游 `98a966a` 已修），避免刷机首启误判「插件丢失」而下载外部
-  `.apk` 覆盖自编二进制；导入脚本按内容幂等校验，并核对 Makefile 安装项、
-  守卫判定、预编译落点三处同为该路径。
-- **固件完整性校验**：`Package Firmware` 在发布前计算每个固件的 SHA256，以标准
-  `sha256sum` 格式写进 Release 正文；上游 `github.rs` 的 `find_sha256_in_text`
-  按资产名取到后执行真实比对，不新增任何资产，与「Release 只留固件」一致；
+- **`option tag 'latest'`**：追踪模式固定为 `latest`（筛选最新发布批次），**不再使用旧版的 `latest@正则` 写法**。
+- **`option tag_rule '<正则>'`**：单独声明 Release 标签过滤正则。Tag 格式为 `<WRT_CONFIG>-<owner>-<分支>-<YY.MM.DD-HH.MM.SS>`，`tag_rule` 锚定到「完整配置名 + 源码 owner + 分支」三级前缀：
+  - 防止字符串前缀碰撞：`H5000M-qmodem` 绝不会误匹配 `H5000M-qmodem-next`。
+  - 防止跨分支误升：同一配置若分别用 `master` 与 `owrt` 编译，升级流只跟随你当前固件所对应的那条源码分支线。
+  - 分支名中的 `.` 会自动转义为 `\.`。
+- **`option firmware_pattern '<正则>'`**：锚定 `<配置>-<架构>-<点分日期>-sysupgrade.bin`（X86 默认匹配 `combined-efi.img.gz`），并提供架构信息供插件兼容性判定。脚本生成后还会用 `26.11.09` 示例资产名与示例 Tag 自检两条正则，匹配不过直接终止构建。
 
-各机型预设对照（`<配置名>` 即 `WRT_CONFIG`，形如 `机型-模组插件`；`<owner>` 为本次编译所用源码仓库 owner）：
+### 常见配置的实际生成值（示例）
 
-| 机型配置 | `tag` | `firmware_pattern` |
+| 构建目标（以各自默认源码为例） | `tag_rule` | `firmware_pattern` |
 | :--- | :--- | :--- |
-| `H5000M-qmodem` / `-qmodem-next` / `-modem-pro` | `latest@^<配置名>-<owner>-<分支>-` | `^<配置名>-[0-9]+-sysupgrade\.bin$` |
-| `AP3000M-qmodem` / `-qmodem-next` / `-modem-pro` | `latest@^<配置名>-<owner>-<分支>-` | `^<配置名>-[0-9]+-sysupgrade\.bin$` |
-| `X86-qmodem` / `-qmodem-next` | `latest@^<配置名>-<owner>-<分支>-` | `^<配置名>-[0-9]+-combined-efi\.img\.gz$` |
+| `H5000M-qmodem-next`（`immortalwrt/master`） | `^H5000M-qmodem-next-immortalwrt-master-` | `^H5000M-qmodem-next-aarch64-[0-9.]+-sysupgrade\.bin$` |
+| `H5000M-qmodem`（`immortalwrt/master`） | `^H5000M-qmodem-immortalwrt-master-` | `^H5000M-qmodem-aarch64-[0-9.]+-sysupgrade\.bin$` |
+| `H5000M-modem-pro`（`VIKINGYFY/owrt`） | `^H5000M-modem-pro-VIKINGYFY-owrt-` | `^H5000M-modem-pro-aarch64-[0-9.]+-sysupgrade\.bin$` |
+| `X86-qmodem-next`（`immortalwrt/master`） | `^X86-qmodem-next-immortalwrt-master-` | `^X86-qmodem-next-x86-64-[0-9.]+-combined-efi\.img\.gz$` |
 
-说明：
+> 手动选择其他源码构建时，`tag_rule` 中的 `<owner>-<分支>` 会自动替换为所选源码的实际 owner 与分支（如 `chasey-dev` / `25.12`），与本次 Release Tag 严格对齐。
 
-- `tag` 三段锚定 `<配置名>-<owner>-<分支>-`：`H5000M-qmodem` 是
-  `H5000M-qmodem-next` 的字符串前缀，只写 `^H5000M-qmodem-` 会让前者命中后者的
-  发布；再锚定分支可防止同一 owner 换分支编译时跨分支取最新，分支名中的 `.`
-  会转义成 `\.` 再拼进正则；
-- X86 的 BIOS/Legacy 机器需把 `firmware_pattern` 改成
-  `^<配置名>-[0-9]+-combined\.img\.gz$`（两种镜像分区表不同，不能混用）；
-- 上游默认配置里的 `enabled` / `keep_config` 在 v2 的 Rust 与 rpcd 代码中**未被读取**，
-  预设不写入这两个键，避免"配了却不起作用"；升级前的配置保留由插件自身逻辑决定；
-- `expected_sha256` 不写进预设：那是「本次 Release 的固定值」，出厂固化会让之后
-  每个版本都拿旧哈希比对；校验依据改由 Release 正文按资产名提供；
-- 上游 `version::pick` 取文本里最后一个点分数字，产物名 `<配置名>-<YYYYMMDD>-...`
-  不含点分版本，会回退到 Release 标签并把末尾 `HH.MM.SS` 构建时间当作版本；
-  是否升级主要由资产 `updated_at` 判定，版本字段仅用于展示与同版本比较，
-  本次按约定未改标签格式。
+<details>
+<summary><strong>📄 展开查看：全部 11 个 UCI 预设项与版本标记文件</strong></summary>
 
-> [!WARNING]
-> **旧固件 OTA 过渡**：产物改用 `机型-模组插件-编译日期` 命名后，旧固件里固化的
-> `firmware_pattern` 仍是平台前缀式正则（如
-> `^mediatek-filogic-hiveton_h5000m-squashfs-sysupgrade-.*\.bin$`），无法匹配新命名的资产。
-> 已刷入旧固件的设备需**手动下载对应 `*-sysupgrade.bin` 刷一次**（X86 用
-> `*-combined-efi.img.gz`），或先在 LuCI 里把 `firmware_pattern` 改成上表的新正则，
-> 之后即可恢复一键 OTA；新固件出厂预设已是新正则，不受影响。
+生成文件 `/etc/config/online-upgrade` 共写入 **11 个 `option`**（已剔除上游当前代码不读取的 `enabled` / `keep_config` / `last_upgrade_version`）：
 
-Rust 后端用**官方 Rust SDK**（rustup stable + `aarch64-unknown-linux-musl` /
-`x86_64-unknown-linux-musl`）交叉编译，链接交给 OpenWrt 工具链的交叉 `gcc`，
-不经过 OpenWrt SDK 自带的 rust 构建链。MTK 机型显式使用 `-C target-cpu=cortex-a53`
-（MT7981 为 Cortex-A53），X86 保持基线指令集；产物为静态 musl ELF，
-安装路径与包 Makefile 期望的 `/usr/bin/online-upgrade` 一致。
-
-产物自检（`file`）在两种架构上的措辞不同：`x86_64-unknown-linux-musl` 默认产出
-**static-pie linked**（`ET_DYN`，启动时自重定位），`aarch64-unknown-linux-musl` 产出
-**statically linked**。两者均无 `PT_INTERP`、无任何 `DT_NEEDED`，同属完全静态，
-设备上不需要加载器或共享 libc 即可运行，因此断言同时接受这两种措辞，
-只拒绝动态链接、非 ELF64 与错架构产物。在设备上 `file` 看到 `static-pie` 属正常。
-
-两种编译方式的差异（取舍已固定，不做隐式变更）：
-
-| 维度 | 官方 Rust SDK（当前） | OpenWrt SDK 自带 rust |
+| UCI 键 | 默认值 | 作用 |
 | :--- | :--- | :--- |
-| C 运行库 | `*-unknown-linux-musl` + OpenWrt musl sysroot，静态链接 | 同为 musl 静态链接 |
-| rustc 版本 | rustup stable（随官方发布滚动） | 与 SDK 内 rust 版本绑定，通常落后 |
-| panic 策略 | 由包内 `Cargo.toml` 固定 `panic = "abort"`，两条路径一致 | 同上 |
-| 符号与体积 | profile 固定 `opt-level=z` / `lto` / `codegen-units=1` / `strip` | 同上 |
-| 构建耗时 | 约 2~6 分钟（含依赖编译），命中缓存后增量 | 需先构建 buildroot 的 rust/host，小时级 |
+| `repo` | `LianXia233/H5000M-CI-Qmodem`（可用 `ONLINE_UPGRADE_SOURCE_REPO` 覆盖） | 固件升级源仓库 |
+| `tag` | `latest` | 追踪最新发布批次 |
+| `tag_rule` | `^<WRT_CONFIG>-<WRT_INFO>-<转义后分支>-` | 限定 Tag 归属配置与源码分支 |
+| `firmware_pattern` | 见上表正则 | 精确匹配可刷写主固件 |
+| `min_size_mb` | `15` | 最小合法固件体积保护（MB） |
+| `proxy` | `https://gh.acg2.mom/` | GitHub 下载加速前缀（可在 LuCI 修改） |
+| `expected_sha256` | `''`（留空） | 留空时自动读取 Release 正文中的 `sha256sum` 表 |
+| `dl_workers` / `dl_chunk_mb` | `6` / `4` | 多线程并发下载线程数与分块大小（MB） |
+| `dl_stall_sec` / `dl_retries` | `30` / `3` | 下载停滞超时秒数与失败重试次数 |
 
-因此运行时行为（ABI、静态链接、panic=abort）与原来一致，差异只在 rustc 版本
-与构建耗时；不引入 glibc 依赖，也不改变安装路径与文件名。
+版本标记文件 `/etc/online-upgrade/firmware-version` 采用 `KEY='VALUE'` 结构：
 
+- `DEVICE`：本仓库取值为 `<WRT_CONFIG>`（如 `H5000M-qmodem-next`）
+- `ARCH`：目标架构（`aarch64` 或 `x86-64`）
+- `VERSION`：与产物同源的 `YY.MM.DD` 点分日期（插件优先读取此字段做版本比较）
+- `BUILD_TIME`：精确到秒的编译时间（带 `+08:00` 时区）
+- `BUILD_SEQ`：`seq-<GitHub Run ID>`，全局单调递增且重跑不变
 
-### 2. 硬件风扇温控与多网切换
-- **双温区联动风扇控制 (`luci-app-h5000m-fancontrol`)**：定时轮询 CPU 与模组硬件传感器，通过阶梯 PWM 曲线实现静音与强效散热平衡；
-- **多网络智能切换 (`luci-app-h5000m-netmode`)**：支持“纯 5G”、“纯 WAN 有线”及“主备热备 / 负载均衡”三档模式，配合 `mwan3` 探针实现毫秒级容灾切流；
-- **AP3000M EEPROM 自动化射频恢复**：开机自启服务 `99-ap3000m-eeprom` 自动提取物理 MAC 并写入 factory 分区，激活 Wi-Fi 6 射频。
+</details>
+
+> [!IMPORTANT]
+> **旧版本固件首次升级过渡提示**
+> 早期固件内固化的是旧版 `firmware_pattern`（如平台前缀式 `^mediatek-filogic-...-squashfs-sysupgrade-.*\.bin$`）以及 `tag = latest@...` 旧写法，无法匹配当前带架构段与点分日期的资产名。从旧固件升级到当前版本，可任选其一：
+> 1. **手动刷一次**最新的 `*-sysupgrade.bin`（X86 用 `*-combined-efi.img.gz`），此后即可在「系统 → 在线升级」一键直升；
+> 2. **SSH 在线改配置（免手动下载刷机）**，以 `H5000M-qmodem-next`（官方 master）为例：
+>    ```sh
+>    uci set online-upgrade.settings.tag='latest'
+>    uci set online-upgrade.settings.tag_rule='^H5000M-qmodem-next-immortalwrt-master-'
+>    uci set online-upgrade.settings.firmware_pattern='^H5000M-qmodem-next-aarch64-[0-9.]+-sysupgrade\.bin$'
+>    uci commit online-upgrade
+>    ```
+>    然后在 LuCI 的在线升级页面重新检查更新即可（其他变体按上表替换正则前缀）。
 
 ---
 
-## 🚀 四、 自动化云编译指南
+## <a id="workflows"></a>⚙️ 工作流与自动化调度
 
-依托 GitHub Actions 提供全套自动化矩阵编排，无需本地交叉编译环境：
+所有定时任务 cron 均按 UTC 书写，下表已统一换算为**北京时间（UTC+8）**：
 
-### 工作流矩阵一览
+| 工作流 | 触发条件（北京时间） | 输入参数与默认值 | 职责与行为 |
+| :--- | :--- | :--- | :--- |
+| `MTK-AUTO.yml` | **每周一 05:00**（`0 21 * * 0`）+ 手动 | `PACKAGE`（多行追加）、`TEST`（默认 `false`） | 读取 `ci-config.json` 中 `workflow: MTK-AUTO` 的 6 个配置（H5000M / AP3000M × 3 方案），按各自默认源码并行编译（`fail-fast: false`） |
+| `OWRT-ALL.yml` | **每周一 05:00**（`0 21 * * 0`）+ 手动 | `PACKAGE`、`TEST`（默认 `false`） | 构建 `X86-qmodem-next` 与 `X86-qmodem` 两个 x86_64 目标 |
+| `WRT-BUILD.yml` | 仅手动 | `CONFIG`（8 选 1，默认 `H5000M-qmodem-next`）、`SOURCE`（默认 `immortalwrt/immortalwrt`）、`PACKAGE`、`TEST`（默认 `false`） | `resolve` 作业先调用 `ci_config.py resolve` 校验源码并推导分支/架构，再调用 `WRT-CORE` 编译单个目标 |
+| `WRT-CORE.yml` | **仅 `workflow_call`**（被上述工作流调用，不能单独手动运行） | `WRT_CONFIG` 等完整编译参数 | 执行初始化、Feeds、包克隆、预编译、OpenWrt 编译、打包、发布与发布后清理的完整流水线 |
+| `Auto-Clean.yml` | **每天 05:00**（`0 21 * * *`）+ 手动 | `clean_releases`（默认 `true`）、`keep_latest_per_device`（默认 `false`） | **定时任务只清理 30 天前的 Actions 运行记录**，不动 Releases；Release 清理仅在手动触发且勾选 `clean_releases` 时执行 |
+| `Cache-Clean.yml` | **仅手动**（无定时 cron） | `mode`：`keep-latest`（默认）/ `all` | 清理构建缓存：`keep-latest` 每个前缀保留最新一份，`all` 彻底清空 |
 
-| 工作流文件 | 调度策略 | 核心职责 |
-| :--- | :--- | :--- |
-| **`WRT-BUILD.yml`** | 手动 `workflow_dispatch` | 自定义按需编译：自选机型与方案（`-qmodem-next` / `-qmodem` / `-modem-pro`），支持 `TEST=true` 快速语法校验 |
-| **`MTK-AUTO.yml`** | 每周一定时 05:00 (CST) / 手动 | 自动构建并并行发布 MTK 机型（H5000M / AP3000M）的全部三版本固件 |
-| **`OWRT-ALL.yml`** | 每周一定时 05:00 (CST) / 手动 | 自动构建并并行发布 X86 平台的双版本固件 |
-| **`Auto-Clean.yml`** | 每日定时 05:00 (CST) / 手动 | 定时仅轮换 30 天以前的 Actions 日志；手动触发可清理 Releases（可选每个机型保留最新一个） |
-| **`Cache-Clean.yml`** | 手动（`keep-latest` 默认 / `all` 彻底清空） | 回收 Actions 编译缓存旧条目，每个前缀保留最新一份，避免依赖冲突与冷编译 |
+> [!CAUTION]
+> **手动运行 `Auto-Clean` 极易清空全部历史固件，请务必先看这里！**
+> 手动触发 `Auto-Clean` 的界面默认值是 `clean_releases = true` 且 `keep_latest_per_device = false`。直接点击「Run workflow」会调用 `clean-old-releases.sh --all`，**删除全部非草稿 Release 并连带删除远端 Tag**！
+> - 只想清理运行日志：手动触发时取消勾选 `clean_releases`。
+> - 想精简旧固件：保持 `clean_releases` 勾选，并**务必勾选** `keep_latest_per_device`（调用 `--keep-latest`，按 Tag 去掉末尾 `-YY.MM.DD-HH.MM.SS` 后的前缀分组，每组保留最新一个）。
+> - 日常定时构建无需担心此风险：固件发布成功后，流水线仅按「`WRT_CONFIG` + `WRT_INFO` + `WRT_BRANCH`」前缀清理同组旧版本（保留本次 Tag），清理失败也不会把已成功的编译标红（`continue-on-error: true`）。
 
-> **CI 配置解耦**：构建矩阵、源码仓库→分支映射、机型/架构/变体元数据统一由
-> [`.github/ci-config.json`](./.github/ci-config.json) 提供（`ci_config.py` 生成矩阵与校验），
-> 工作流 YAML 只做编排；apt 选源、编译环境初始化、feeds 更新、产物打包、Release/缓存/日志清理
-> 全部落在 `.github/scripts/` 下可独立测试的脚本中，并与 `OpenWRT-CI-H5000M` 仓库保持同构。
+<details>
+<summary><strong>🧱 展开查看：单次构建内部执行顺序与缓存策略</strong></summary>
 
-> **CI 下载策略**：构建期的文件下载统一走 `.github/actions/fluxdown-download`（FluxDown CLI：
-> Range 探测分段、不支持时降为单连接、失败自动重试并校验尺寸/摘要）；`curl` 仅用于探测
-> （HEAD / Range / 清单）与安装 FluxDown CLI 本身。
+1. **Runner 环境**：`ubuntu-26.04`。上游 ImmortalWrt 的 `init_build_environment.sh` 包列表仅识别 `noble`（Ubuntu 24.04），仓库用 `.github/scripts/patch-init-env.py` 兼容适配；同时预装宿主 Rust `rustup` 与基础构建依赖。
+2. **加速下载与工具链**：源码包下载走 `.github/actions/fluxdown-download`（FluxDown CLI 多线程加速）；通过 `select-apt-mirror.sh` 优选 APT 镜像，`setup-build-env.sh` 完成依赖准备。
+3. **多级缓存**：使用 `actions/cache/restore@v6` + `save@v6` 分别缓存工具链/`ccache`（key 绑定目标平台+源码+分支，支持前缀回退）与 `dl` 下载目录（按源码+分支共享，多机型共用）。失败任务也会保存缓存，避免「超时 → 无缓存 → 再超时」死循环。
+4. **包与 Feeds 准备**：`Packages-OnlineUpgrade.sh` 将在线升级包克隆整理进 `package/`；`Packages.sh` 拉取主题（Vantage/Aurora/Argon 等）与插件源，非 Modem Pro 变体将 QModem 注册为本地 `src-link` feed 并做 APK 版本号合法化清洗，Modem Pro 则注册独立 feed。
+5. **配置合并与断言**：机型 `.txt` + `GENERAL.txt` + 方案 `.txt` 合并 → `Settings.sh`（无线、主题种子、NTP、OTA 预设与版本标记）→ `make defconfig` → `check_defconfig.py` 逐符号核对 `.config.requested`，防止关键包被 Kconfig 静默丢弃；同时校验目标设备符号与固件版本标记 `VERSION == WRT_DATE_DOT`。
+6. **预编译与正式编译**：AP3000M 风扇 Rust 预编译、Modem Pro `modemd` 宿主直编、`online-upgrade` 官方 Rust SDK 交叉编译（链接器取 OpenWrt 交叉工具链，`opt-level=z`/`lto`/`strip`），随后执行 OpenWrt `make -j` 编译。
+7. **发布**：`package-firmware.sh` 筛选白名单镜像并改写标准文件名，计算 SHA256 表注入 `WRT_SHA256_TABLE`，由 `softprops/action-gh-release@v3`（Node 24 原生）上传资产并写入 Release 正文。
 
-> 所有作业统一运行在 `ubuntu-26.04`。`ubuntu-latest` 自 2026-10-19 起滚动迁移到
-> Ubuntu 26.04（迁移期内仍可能落到 24.04），因此显式锁定标签。上游
-> `init_build_environment.sh` 仅识别到 `noble`，初始化步骤会注入兼容补丁把脚本内
-> 代号映射为 `noble`，复用已验证的 GCC 13 / LLVM 23 工具链参数集，避免
-> `Unsupported OS` 直接退出。
-
-### 手动构建步骤指引
-
-1. 登录 GitHub，进入仓库 **Actions** 页面；
-2. 在左侧工作流列表选择 **`WRT-BUILD`**，点击右侧 **`Run workflow`**；
-3. 选择目标机型配置（例如 `H5000M-qmodem-next`、`H5000M-qmodem` 或 `H5000M-modem-pro`）；
-4. 源码仓库由流水线自动识别绑定，无需手动输入；
-5. 如需输出正式固件，将 **`TEST`** 参数改为 **`false`** 即可。
+</details>
 
 ---
 
-## 📂 仓库项目结构
+## <a id="defaults"></a>🎛️ 出厂默认参数
+
+参数统一来源于 `Config/OWRT-DEFAULT.txt`（由 `.github/scripts/load-defaults.sh` 白名单加载）与 `Scripts/Settings.sh`：
+
+| 项目 | 默认值 | 备注 |
+| :--- | :--- | :--- |
+| LAN IP | `192.168.10.1` | 子网掩码 `255.255.255.0` |
+| 后台账号 / 密码 | `root` / **无密码** | 登录后建议立即设置强密码 |
+| 默认主机名 | `OWRT` | 可在 `OWRT-DEFAULT.txt` 改 `WRT_NAME` |
+| 默认主题 | **Vantage**（另预装 Aurora 主题） | `Settings.sh` 写入 `luci.main.theme_seeded` 种子，升级配置时不覆盖用户后续手动切换的主题 |
+| Wi-Fi SSID / 密码 | `OWRT` / `12345678` | WPA/WPA2 混合加密（`psk-mixed`），国家码 `CN` |
+| Wi-Fi 频宽与世代 | H5000M：Wi-Fi 7（`EHT40` / `EHT160`）<br>AP3000M：`HE40` / `HE160` | 2.4G 默认 40MHz、5G 默认 160MHz；AP3000M 首次 EEPROM 初始化会将 radio1 设为信道 36，频宽按 `WIFI_5G_WIDTH` 同步（默认 `HE160`） |
+| 时区 | `CST-8`（`Asia/Shanghai`） | 由 `ci-config.json` 的 `settings` 与 `OWRT-DEFAULT.txt` 保持一致 |
+| 默认 NTP 服务器 | `ntp.tencent.com`、`time.cloudflare.com`、`ntp.aliyun.com` | 构建期改写 `config_generate` 并清理 DHCP 下发与上游默认 NTP，仅保留这三台 |
+
+---
+
+## <a id="customize"></a>🛠️ 二次定制与 Fork 构建
+
+### 最快自定义路径
+
+1. **Fork 仓库并启用 Actions**：GitHub Fork 默认关闭工作流，请先在 `Actions` 页点击启用。工作流自身已声明 `permissions: contents: write, actions: write`，使用仓库内置 `GITHUB_TOKEN` 即可发布 Release，**无需额外配置 PAT Secret**。
+2. **改出厂参数**：编辑 `Config/OWRT-DEFAULT.txt`（IP、主机名、SSID、Wi-Fi 密码、主题、NTP、时区），或改 `ci-config.json` 中的 `settings`。
+3. **临时追加插件**：在 `WRT-BUILD` / `MTK-AUTO` 手动触发表单的 `PACKAGE` 框按行填入包名，例如：
+   ```text
+   CONFIG_PACKAGE_luci-app-openclash=y
+   CONFIG_PACKAGE_luci-app-mosdns=y
+   ```
+   （`Packages.sh` 已预置 OpenClash、PassWall/PassWall2、Nikki/Momo、MosDNS、OpenList2 等常用仓库的拉取，追加对应 `CONFIG_PACKAGE_*` 即可选中；`TEST=true` 仅生成 `.config` 不编译固件。）
+4. **调整长期插件集**：公共插件改 `Config/GENERAL.txt`；特定机型插件改对应的 `Config/<WRT_CONFIG>.txt`；特定模组栈互斥项改 `QMODEM-NEXT.txt` / `QMODEM.txt` / `MODEM-PRO.txt`。
+5. **源码全包适配细节**：注意 `VIKINGYFY/immortalwrt` 源码用 `fullconenat-sonic` 补丁实现 FullCone，源码树中没有独立的 `kmod-nft-fullcone` 包。`Settings.sh` 会自动检测源码树是否包含 `KernelPackage/nft-fullcone`，没有则自动从请求配置中剔除，避免 `defconfig` 校验误报。
+
+> 完整二次开发手册（新增机型、修改配置合并顺序、理解预编译与本地 Docker 编译）见 **[docs/customization.md](docs/customization.md)**；CI 架构与脚本细节见 **[docs/build-system.md](docs/build-system.md)**。
+
+---
+
+## <a id="structure"></a>📂 仓库结构导览
 
 ```text
 H5000M-CI-Qmodem/
-├── .github/ci-config.json      # CI 唯一配置源：矩阵 / 源码分支映射 / 机型元数据 / 默认时区与 NTP
-├── .github/scripts/            # CI 可复用脚本（与 OpenWRT-CI-H5000M 同构）
-│   ├── ci_config.py            # 读取 ci-config.json：生成 matrix / 解析构建目标
-│   ├── load-defaults.sh        # 严格加载 Config/OWRT-DEFAULT.txt（白名单键）
-│   ├── setup-build-env.sh      # 清盘 / apt 换源 / 依赖 / init 脚本 / 北京时间时区
-│   ├── select-apt-mirror.sh    # 按持续吞吐选择 apt 镜像
-│   ├── patch-init-env.py       # 上游 init_build_environment.sh 代号兼容补丁
-│   ├── update-feeds.sh         # feeds 更新与上游补丁 workaround
-│   ├── package-firmware.sh     # 产物挑选 / 重命名 / SHA256 表
-│   ├── clean-old-releases.sh   # Release 分组清理（WRT-CORE 与 Auto-Clean 共用）
-│   ├── clean-workflow-runs.sh  # 30 天前 Actions 运行记录清理
-│   └── cache-clean.sh          # Actions 缓存清理（keep-latest / all）
-├── .github/workflows/          # GitHub Actions 云编译流水线（薄编排）
-│   ├── WRT-CORE.yml            # 核心编译执行引擎
-│   ├── WRT-BUILD.yml           # 手动触发定制编译
-│   ├── MTK-AUTO.yml            # MTK 架构定时自动发版
-│   ├── OWRT-ALL.yml            # X86 架构定时自动发版
-│   ├── Auto-Clean.yml          # 日志轮换与手动 Release 清理
-│   └── Cache-Clean.yml         # 构建缓存回收
-├── .github/actions/fluxdown-download/action.yml  # FluxDown 大文件下载 composite action
-├── AP3000M-EEPROM/             # AP3000M 射频恢复专属资产与脚本
-├── Config/                     # 模块化 Kconfig 配置文件片段
-│   ├── OWRT-DEFAULT.txt        # 集中化出厂默认网络与无线参数
-│   ├── GENERAL.txt             # 通用内核优化与基础插件
-│   ├── QMODEM-NEXT.txt         # QModem Next 现代化前端依赖
-│   ├── QMODEM.txt              # 传统 QModem 前端依赖
-│   ├── MODEM-PRO.txt           # Modem Pro 统一方案依赖（禁用 QModem）
-│   ├── H5000M-*.txt            # H5000M 各方案目标配置
-│   ├── AP3000M-*.txt           # AP3000M 各方案目标配置
-│   └── X86-*.txt               # X86 各方案目标配置
-├── Scripts/                    # 流水线生命周期钩子脚本
-│   ├── Packages.sh             # 第三方 Feed 扩展源同步与锁定
-│   ├── Packages-OnlineUpgrade.sh  # 在线升级插件导入（结构断言 + 行尾归一化）
-│   ├── OnlineUpgradePreset.sh  # 按机型生成 /etc/config/online-upgrade
-│   ├── Handles.sh              # 补丁修补、静态资源预置与依赖注入
-│   ├── patch-system-defaults.py # 注入默认时区（北京时间）与三台 NTP，删除其它 NTP
-│   └── Settings.sh             # 出厂默认 IP、Wi-Fi 与参数配置
-├── index.html                  # 现代化固件发布聚合展示落地页
-└── README.md                   # 固件说明文档
+├── .github/
+│   ├── ci-config.json          # 唯一 CI 配置源：源码映射、8 个配置矩阵、时区/NTP
+│   ├── actions/fluxdown-download/  # FluxDown 源码包多线程下载加速 Action
+│   ├── scripts/                # CI 通用脚本（ci_config.py、打包、清理、环境初始化等）
+│   └── workflows/              # 6 个工作流：MTK-AUTO / OWRT-ALL / WRT-BUILD / WRT-CORE / Auto-Clean / Cache-Clean
+├── Config/                     # Kconfig 片段与 OWRT-DEFAULT.txt 出厂变量
+│   ├── GENERAL.txt             # 全配置通用包与内核特性
+│   ├── QMODEM-NEXT.txt         # 三种模组方案各自的包开关
+│   ├── QMODEM.txt
+│   ├── MODEM-PRO.txt
+│   └── <机型-方案>.txt          # 8 个机型变体专属配置（含 X86 网卡/磁盘驱动）
+├── Scripts/                    # OpenWrt 源码树内执行的定制脚本
+│   ├── Packages.sh             # 第三方包拉取、QModem / modem-pro feed 隔离注册
+│   ├── Packages-OnlineUpgrade.sh # luci-app-online-upgrade 导入与结构断言
+│   ├── Settings.sh             # 无线/主题/NTP/种子配置，生成 OTA 预设与版本标记
+│   ├── OnlineUpgradePreset.sh  # v2.7 tag_rule / firmware_pattern / firmware-version 生成器
+│   ├── check_defconfig.py      # defconfig 后 Kconfig 静默丢弃符号校验
+│   ├── Handles.sh / VerifyWireless.sh / inject_airpi_prebuilt.py / patches/ ...
+│   └── patches/                # 源码补丁目录
+├── AP3000M-EEPROM/             # AP3000M 首次开机 EEPROM 检测与写入脚本
+├── index.html + assets/        # GitHub Pages 在线固件门户（自动读取 Releases API 并分类展示）
+├── docs/                       # 专题文档与本 README 矢量横幅
+├── CHANGELOG.md                # 仓库演进变更记录
+└── LICENSE                     # MIT License
 ```
 
----
+### 在线固件门户
 
-## 💖 致敬与鸣谢
+仓库根目录自带 `index.html` 与 `assets/` 并托管于 GitHub Pages：**<https://lianxia233.github.io/H5000M-CI-Qmodem/>**。
 
-* 🐧 **底包源码**：[immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt)（主线路由基石）· [VIKINGYFY/immortalwrt](https://github.com/VIKINGYFY/immortalwrt)（板级专属适配源码）
-* 👤 **编译框架**：[VIKINGYFY/OpenWRT-CI](https://github.com/VIKINGYFY/OpenWRT-CI)（优秀的开源自动化云编译框架）
-* 👤 **蜂窝模组与 CPE 套件**：
-  - [FUjr/QModem](https://github.com/FUjr/QModem)（强大的蜂窝模组管理套件与 Next 前端生态）
-  - [FAN789](https://github.com/FAN789)（H5000M 硬件风扇温控与网络模式切换套件原作者）
-  - [LianXia233](https://github.com/LianXia233)（[modem-pro-unified](https://github.com/LianXia233/modem-pro-unified) 统一模组管理方案、通用解耦管理界面与在线 OTA 升级套件）
+- 门户在浏览器端请求 GitHub Releases API（单次拉取最近 100 个 Release），按机型（H5000M / AP3000M / X86）和模组方案自动归类、支持关键词搜索与加速镜像切换。
+- 卡片「下载主固件」自动定位各 Release 的主文件：MTK 为 `*-sysupgrade.bin`，X86 为 `*-combined-efi.img.gz`，其余 X86 镜像收纳在「其余格式」中。当前解析器同时兼容新版 `<架构>-<YY.MM.DD>` 命名与历史 `YYYYMMDD` 命名。
 
 ---
 
-> 📜 **许可协议**：本项目基于 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 协议发布。
+## <a id="faq"></a>❓ 常见问题（FAQ）
+
+<details>
+<summary><strong>手动构建 Modem Pro 时，为什么默认源码变成了 immortalwrt/master？</strong></summary>
+
+`WRT-BUILD` 的 `SOURCE` 下拉默认值是 `immortalwrt/immortalwrt`，而 6 个 H5000M/AP3000M 配置的 `allowed_sources` 都包含全部 3 个源码仓库且未锁定。因此手动选 `*-modem-pro` 时若不改 `SOURCE`，会按官方 master 分支编译。若想要定时构建同款的 `owrt` 环境，请把 `SOURCE` 手动改为 `VIKINGYFY/immortalwrt`。
+</details>
+
+<details>
+<summary><strong>H5000M 有 MT5700 和 MT5700M 两种模组插件之分吗？</strong></summary>
+
+本仓库（`H5000M-CI-Qmodem`）区分的是 **QModem Next / 经典 QModem / Modem Pro** 三种管理方案，不在单次任务里按 MT5700 模组软件栈分叉；板载硬件模组同为鼎桥 MT5700M 蜂窝模组，软件层面统一由所选模组管理栈接管 AT/QMI/MBIM。
+如果你需要固定同一套硬件每次同时产出 **`luci-app-mt5700`（Rust 新栈）** 与 **`luci-app-mt5700m`（经典栈）** 两套固件，请前往姊妹仓库 [OpenWRT-CI-H5000M](https://github.com/LianXia233/OpenWRT-CI-H5000M)。
+</details>
+
+<details>
+<summary><strong>在线升级检查不到新版本 / 显示「未找到匹配固件」？</strong></summary>
+
+按以下顺序排查：
+1. 后台「系统 → 在线升级」查看当前的 `tag`、`tag_rule` 与 `firmware_pattern` 是否为 v2.7 新规则（`tag` 应为 `latest`，且有单独的 `tag_rule`）。旧固件请按[上文过渡方案](#ota)刷一次新包或改 UCI。
+2. 确认 `tag_rule` 的源码分支与你的固件来源一致——例如设备跑的是 `VIKINGYFY-owrt` 分支构建的固件，而 Releases 最新版本是 `immortalwrt-master` 分支发布的，则不会被同一 `tag_rule` 匹配。
+3. 检查代理 `https://gh.acg2.mom/` 在设备本地网络是否可达，或临时将代理留空直连 GitHub 测试。
+</details>
+
+<details>
+<summary><strong>Fork 后为什么定时任务没跑，或者 Release 没清理？</strong></summary>
+
+GitHub 对 Fork 仓库的 `schedule` 定时任务默认处于休眠/禁用状态，且公共 Fork 若 60 天无活动会被 GitHub 自动暂停定时任务。请先手动运行一次 `MTK-AUTO` / `OWRT-ALL` 并在 Actions 页面启用工作流；另外本仓库日常定时任务不会删除 Release，只有新版本发布成功后才清理同分组旧版本（属于正常设计）。
+</details>
+
+<details>
+<summary><strong>X86 能不能用 VIKINGYFY 源码或 Modem Pro？</strong></summary>
+
+当前不能。`ci-config.json` 为两个 X86 配置设置了 `pin_source: true` 和单一 `allowed_sources: ["immortalwrt/immortalwrt"]`；选择其他源码会被自动回退到官方 master（仅警告不报错）。如需 X86 的 Modem Pro，可自行 Fork 后参考现有 `H5000M-modem-pro` 新增一个 X86 配置并解除 `pin_source`。
+</details>
+
+---
+
+## <a id="ecosystem"></a>🌐 仓库生态与鸣谢
+
+### 同一维护者的固件 CI 矩阵
+
+| 仓库 | 定位与差异 |
+| :--- | :--- |
+| **[OpenWRT-CI](https://github.com/LianXia233/OpenWRT-CI)** | 通用机型与多模组生态综合编译仓库（H5000M / AP3000M / FM350-GL / x86_64 等） |
+| **[OpenWRT-CI-H5000M](https://github.com/LianXia233/OpenWRT-CI-H5000M)** | **专注 H5000M 单机型**：每次构建固定并行产出 `MT5700`（Rust 新栈）与 `MT5700M`（经典栈）两套互斥固件 |
+| **[H5000M-CI-Qmodem](https://github.com/LianXia233/H5000M-CI-Qmodem)**（当前仓库） | H5000M / AP3000M / x86_64 × QModem Next / 经典 QModem / Modem Pro 三种方案矩阵 |
+
+### 鸣谢
+
+感谢以下开源项目与作者提供的底层支持与无私贡献：
+
+- **ImmortalWrt** 与开源固件社区：系统底包与软件包生态
+- **VIKINGYFY**：编译框架、基础配置与 `VIKINGYFY/immortalwrt` 源码分支
+- **[FUjr/QModem](https://github.com/FUjr/QModem)** 与 QModem 贡献者：QModem 驱动生态与前端体系
+- **[LianXia233](https://github.com/LianXia233)**：Modem Pro 统一方案、在线升级插件、模组插件与仓库维护
+- **[FAN789](https://github.com/FAN789)**：风扇温控与网络模式切换插件生态
+- 本项目代码与脚本基于 [MIT License](LICENSE) 开源（上游各独立软件包遵循其各自许可证）。
+
+<div align="center">
+
+---
+
+**如果这套固件或构建模板对你有帮助，欢迎点亮 ⭐ Star 支持！**
+
+[返回顶部](#top) · [Releases 下载](https://github.com/LianXia233/H5000M-CI-Qmodem/releases) · [提交 Issue](https://github.com/LianXia233/H5000M-CI-Qmodem/issues)
+
+</div>

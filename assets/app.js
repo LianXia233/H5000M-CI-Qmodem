@@ -26,15 +26,28 @@
     for (const cfg of KNOWN_CONFIGS) {
       if (!name.startsWith(cfg + '-')) continue;
       const rest = name.slice(cfg.length + 1);
-      const m = rest.match(/^(\d{8})-(.+)$/);
-      if (!m) continue;
-      const d = m[1];
-      return {
-        config: cfg,
-        device: cfg.split('-')[0],
-        variant: cfg.includes('modem-pro') ? 'modem-pro' : (cfg.includes('qmodem-next') ? 'next' : 'classic'),
-        date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`
-      };
+      // v2.7：<架构>-<YY.MM.DD>-<类型>.<ext>；兼容旧版 <YYYYMMDD>-<类型>.<ext>
+      const v27 = rest.match(/^([a-z0-9]+(?:-[a-z0-9]+)?)-(\d{2}\.\d{2}\.\d{2})-(.+)$/i);
+      if (v27) {
+        return {
+          config: cfg,
+          arch: v27[1],
+          device: cfg.split('-')[0],
+          variant: cfg.includes('modem-pro') ? 'modem-pro' : (cfg.includes('qmodem-next') ? 'next' : 'classic'),
+          date: ('20' + v27[2]).replace(/\./g, '-')
+        };
+      }
+      const legacy = rest.match(/^(\d{8})-(.+)$/);
+      if (legacy) {
+        const d = legacy[1];
+        return {
+          config: cfg,
+          arch: '',
+          device: cfg.split('-')[0],
+          variant: cfg.includes('modem-pro') ? 'modem-pro' : (cfg.includes('qmodem-next') ? 'next' : 'classic'),
+          date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`
+        };
+      }
     }
     return null;
   }

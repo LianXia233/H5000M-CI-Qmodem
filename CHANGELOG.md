@@ -1,5 +1,26 @@
 # 更新日志
 
+## [2026-12-25] 文档体系重构：README 视觉升级、现状校准与固件门户解析修复
+
+### 文档与视觉
+
+- 全新设计仓库专属矢量横幅 `docs/assets/readme-banner.svg`（深靛蓝紫渐变 + 5G 模组三方案拓扑插画）。
+- 重构 `README.md`：双排徽章与显式锚点导航、高信息密度对比表格、GitHub 风格提示块与折叠面板、常见问题 FAQ 及姊妹仓库生态互链。
+- 新增专题文档：`docs/build-system.md`（配置驱动架构、`ci_config.py`、Feed 隔离、Rust 预编译与 OTA 规则）与 `docs/customization.md`（Fork 上线、自定义包与默认参数、本地构建参考）。
+- 同步更新 GitHub 仓库 About 描述与 Topics（修正「每日自动构建」过时描述为每周一定时构建，补充 Modem Pro 路线说明）。
+
+### 事实校准（仅文档与静态展示修正，不改变编译逻辑）
+
+- 许可证徽章与页脚由旧 README 误写的 GPL-3.0 更正为仓库实际 LICENSE 的 **MIT**。
+- 校准 v2.7 产物命名 `<配置>-<架构>-<YY.MM.DD>-<类型>.<ext>` 与 OTA 规则（`tag='latest'` + 独立 `tag_rule`、`firmware_pattern` 带架构段、11 个 UCI 键及 `firmware-version` 标记文件），并提供旧固件免下载 SSH 修改示例。
+- 校准手动 `WRT-BUILD` 参数细节（`SOURCE` 下拉默认 `immortalwrt/immortalwrt`、X86 `pin_source` 自动回退、`TEST` 默认 `false`、第三源码 `chasey-dev/25.12`）及 `WRT-CORE` 仅支持 `workflow_call`、`Cache-Clean` 仅手动、`Auto-Clean` 手动默认值清空风险。
+- 校准 AP3000M EEPROM 脚本真实逻辑（检测分区前 4 字节芯片标识 `81 79 00 00` 决定是否写入、MAC 末 3 字节进位派生、`radio1` 频宽随 `WIFI_5G_WIDTH` 构建期注入）。
+
+### 在线固件门户（`index.html` / `assets/app.js`）
+
+- 修复 `assets/app.js` 的 `parseAssetName` 无法识别带架构段与点分日期的新版固件资产名的问题（此前导致卡片不显示编译日期与配置名、按配置名搜索失效），现同时兼容 v2.7 与旧 `YYYYMMDD` 命名。
+- 修正门户中 X86 推荐镜像名（UEFI 用 `*-combined-efi.img.gz`、Legacy BIOS 用 `*-combined.img.gz`）、手动 `WRT-BUILD` 参数说明（去除「填写后台 IP 或 Wi-Fi 参数」的错误描述）及硬件矩阵区的源码分支说明。
+
 ## [2026-12-17] CI 配置解耦与规范化；固件默认北京时间 + 指定三台 NTP
 
 ### 配置解耦

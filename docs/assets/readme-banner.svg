@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">H5000M-CI-Qmodem</title>
+  <desc id="desc">ImmortalWrt 云编译矩阵：H5000M、AP3000M 与 x86_64，支持 QModem Next、经典 QModem 与 Modem Pro 三种模组管理路线</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="48%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#4C1D95"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowViolet" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0V36" fill="none" stroke="#A5B4FC" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#38BDF8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#C084FC" stop-opacity="0.32"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="320" rx="28" fill="url(#bg)"/>
+  <rect x="0" y="0" width="1200" height="320" rx="28" fill="url(#grid)"/>
+  <circle cx="960" cy="150" r="280" fill="url(#glowViolet)"/>
+  <circle cx="470" cy="80" r="240" fill="url(#glowCyan)"/>
+  <path d="M0 278 C260 232 430 322 720 282 C940 252 1080 262 1200 228 L1200 320 L0 320 Z" fill="url(#wave)"/>
+
+  <!-- Left copy -->
+  <rect x="56" y="40" width="304" height="32" rx="16" fill="#6366F1" fill-opacity="0.22" stroke="#818CF8" stroke-opacity="0.65"/>
+  <circle cx="75" cy="56" r="4.5" fill="#38BDF8"/>
+  <text x="88" y="61" font-family="Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" letter-spacing="0.6" fill="#C7D2FE">IMMORTALWRT · 多模组云编译矩阵</text>
+
+  <text x="54" y="127" font-family="Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="52" font-weight="800" letter-spacing="-1.2" fill="#FFFFFF">H5000M-CI-Qmodem</text>
+  <text x="56" y="171" font-family="Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="23" font-weight="600" fill="#7DD3FC">3 款硬件平台  ×  3 种模组管理栈</text>
+  <text x="56" y="205" font-family="Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" fill="#E0E7FF" opacity="0.9">QModem Next · 经典 QModem · Modem Pro  ｜  内置 OTA 与 SHA256 校验</text>
+
+  <!-- Device & schedule chips -->
+  <g font-family="Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600" fill="#F1F5F9">
+    <rect x="56" y="240" width="184" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.08" stroke="#93C5FD" stroke-opacity="0.28"/>
+    <circle cx="76" cy="259" r="4.5" fill="#38BDF8"/>
+    <text x="89" y="264">H5000M · Wi-Fi 7</text>
+
+    <rect x="252" y="240" width="192" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.08" stroke="#C4B5FD" stroke-opacity="0.28"/>
+    <circle cx="272" cy="259" r="4.5" fill="#C084FC"/>
+    <text x="285" y="264">AP3000M · Wi-Fi 6</text>
+
+    <rect x="456" y="240" width="100" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.08" stroke="#6EE7B7" stroke-opacity="0.28"/>
+    <circle cx="475" cy="259" r="4.5" fill="#34D399"/>
+    <text x="487" y="264">x86_64</text>
+
+    <rect x="568" y="240" width="196" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.08" stroke="#FCD34D" stroke-opacity="0.28"/>
+    <circle cx="588" cy="259" r="4.5" fill="#FBBF24"/>
+    <text x="601" y="264">每周一 05:00 构建</text>
+  </g>
+
+  <!-- Right hub illustration -->
+  <g fill="none" stroke="#38BDF8" stroke-width="3" stroke-linecap="round">
+    <path d="M866 80 A30 30 0 0 1 896 80" stroke-opacity="0.85"/>
+    <path d="M853 68 A46 46 0 0 1 909 68" stroke-opacity="0.55"/>
+    <path d="M841 56 A62 62 0 0 1 921 56" stroke-opacity="0.3"/>
+  </g>
+
+  <rect x="812" y="110" width="138" height="108" rx="20" fill="#FFFFFF" fill-opacity="0.09" stroke="#93C5FD" stroke-opacity="0.45" stroke-width="1.5"/>
+  <rect x="826" y="124" width="110" height="44" rx="10" fill="#38BDF8" fill-opacity="0.18"/>
+  <text x="881" y="156" text-anchor="middle" font-family="Inter, 'Segoe UI', sans-serif" font-size="28" font-weight="800" fill="#7DD3FC">5G</text>
+  <circle cx="842" cy="188" r="3.5" fill="#34D399"/>
+  <circle cx="854" cy="188" r="3.5" fill="#38BDF8" opacity="0.7"/>
+  <text x="887" y="193" text-anchor="middle" font-family="Inter, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#E2E8F0">MT5700M</text>
+  <rect x="836" y="203" width="90" height="5" rx="2.5" fill="#C7D2FE" fill-opacity="0.22"/>
+
+  <!-- Branches -->
+  <g fill="none" stroke-width="2.6" stroke-linecap="round">
+    <path d="M950 152 C976 152 976 76 1002 76" stroke="#38BDF8" stroke-opacity="0.85"/>
+    <path d="M950 164 C976 164 976 164 1002 164" stroke="#A78BFA" stroke-opacity="0.85"/>
+    <path d="M950 176 C976 176 976 252 1002 252" stroke="#FBBF24" stroke-opacity="0.85"/>
+  </g>
+  <circle cx="950" cy="164" r="5" fill="#E0E7FF"/>
+
+  <!-- Stack cards -->
+  <g font-family="Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="1002" y="47" width="156" height="58" rx="14" fill="#38BDF8" fill-opacity="0.14" stroke="#38BDF8" stroke-opacity="0.55"/>
+    <circle cx="1021" cy="69" r="4" fill="#38BDF8"/>
+    <text x="1031" y="74" font-size="16" font-weight="700" fill="#FFFFFF">QModem Next</text>
+    <text x="1018" y="94" font-size="12" fill="#BAE6FD">现代响应式前端</text>
+
+    <rect x="1002" y="135" width="156" height="58" rx="14" fill="#A78BFA" fill-opacity="0.15" stroke="#A78BFA" stroke-opacity="0.55"/>
+    <circle cx="1021" cy="157" r="4" fill="#A78BFA"/>
+    <text x="1031" y="162" font-size="16" font-weight="700" fill="#FFFFFF">QModem</text>
+    <text x="1018" y="182" font-size="12" fill="#DDD6FE">经典 LuCI 界面</text>
+
+    <rect x="1002" y="223" width="156" height="58" rx="14" fill="#FBBF24" fill-opacity="0.14" stroke="#FBBF24" stroke-opacity="0.55"/>
+    <circle cx="1021" cy="245" r="4" fill="#FBBF24"/>
+    <text x="1031" y="250" font-size="16" font-weight="700" fill="#FFFFFF">Modem Pro</text>
+    <text x="1018" y="270" font-size="12" fill="#FDE68A">Rust 后端栈</text>
+  </g>
+</svg>
