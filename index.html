@@ -1,78 +1,89 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-overlay="standard">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>H5000M &amp; AP3000M &amp; x86 · ImmortalWrt 定制固件发布中心</title>
-  <meta name="description" content="基于 ImmortalWrt 主线源码，专为 Hiveton H5000M 5G CPE、AirPi AP3000M Wi-Fi 6 路由器与通用 x86_64 软路由量身打造的自动化云编译生态与固件发布落地页。">
+  <title>H5000M &amp; AP3000M &amp; x86 · QModem 定制固件发布中心</title>
+  <meta name="description" content="基于 ImmortalWrt 主线与 VIKINGYFY owrt，为 Hiveton H5000M 5G CPE、AirPi AP3000M Wi-Fi 6 与 x86_64 软路由提供 QModem Next / 经典 QModem / Modem Pro 固件下载与云编译指引。">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230284c7'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>">
   <script>
     window.WALLPAPERS = [
       'https://files.seeusercontent.com/2026/10/31/aE1a/145952531_p1.jpg',
       'https://files.seeusercontent.com/2026/06/29/uu4H/bg1.jpg'
     ];
-    (function() {
-      const chosen = window.WALLPAPERS[Math.floor(Math.random() * window.WALLPAPERS.length)];
-      document.documentElement.style.setProperty('--wallpaper-url', "url('" + chosen + "')");
+    window.LOCAL_WALLPAPER = 'assets/wallpaper.jpg';
+    window.PAGE_PREFS_KEY = 'qmodem_pages_prefs_v1';
+    (function () {
+      var root = document.documentElement;
+      var prefs = {};
+      try { prefs = JSON.parse(localStorage.getItem(window.PAGE_PREFS_KEY) || '{}') || {}; } catch (e) {}
+      var validWp = window.WALLPAPERS.indexOf(prefs.wallpaperUrl) >= 0 || prefs.wallpaperUrl === window.LOCAL_WALLPAPER;
+      var chosen = validWp ? prefs.wallpaperUrl : window.WALLPAPERS[Math.floor(Math.random() * window.WALLPAPERS.length)];
+      root.style.setProperty('--wallpaper-url', "url('" + chosen + "')");
       window.currentWallpaperUrl = chosen;
+      var mode = prefs.overlayMode || 'standard';
+      if (['standard', 'clear', 'vibrant'].indexOf(mode) >= 0) root.setAttribute('data-overlay', mode);
     })();
   </script>
   <link rel="stylesheet" href="assets/styles.css">
 </head>
-<body data-overlay="standard">
+<body data-overlay="standard" id="top">
   <div class="bg-wallpaper-layer" aria-hidden="true"></div>
   <div class="bg-overlay-layer" aria-hidden="true"></div>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+  <a class="skip-link" href="#mainContent">跳到主要内容</a>
 
   <button class="zen-exit-pill" id="zenExitBtn" type="button">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
     退出纯享壁纸 (ESC)
   </button>
 
   <header class="site-header">
     <div class="container nav-inner">
-      <a href="#" class="brand-logo">
-        <span class="logo-icon">
+      <a href="#top" class="brand-logo" aria-label="返回页面顶部">
+        <span class="logo-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
         </span>
-        <span>H5000M-CI-Qmodem</span>
+        <span class="brand-text-wrap"><span class="brand-name">H5000M-CI-Qmodem</span><span class="brand-badge">固件门户</span></span>
       </a>
 
-      <nav class="nav-links" id="navLinks">
+      <nav class="nav-links" id="navLinks" aria-label="主导航">
         <a href="#downloads">固件下载</a>
         <a href="#hardware">硬件矩阵</a>
-        <a href="#qmodem">QModem 对比</a>
+        <a href="#qmodem">方案对比</a>
         <a href="#features">CPE 套件</a>
         <a href="#defaults">出厂配置</a>
         <a href="#ci-guide">云编译</a>
       </nav>
 
       <div class="nav-actions">
-        <button class="btn btn-ghost btn-sm" id="wallpaperToggleBtn" type="button" title="壁纸与白色主题设置">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-          <span>壁纸</span>
+        <button class="btn btn-ghost btn-sm" id="wallpaperToggleBtn" type="button" title="壁纸与外观设置" aria-expanded="false" aria-controls="wallpaperPanel">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+          <span class="wp-btn-label">壁纸</span>
         </button>
-
-        <a href="https://github.com/LianXia233/H5000M-CI-Qmodem" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-          <span>GitHub</span>
+        <a href="https://github.com/LianXia233/H5000M-CI-Qmodem" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" title="GitHub 仓库">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+          <span class="gh-label">GitHub</span>
         </a>
-
-        <button class="btn btn-ghost btn-icon mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="展开菜单">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+        <button class="btn btn-ghost btn-icon mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="展开菜单" aria-expanded="false" aria-controls="navLinks">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
         </button>
 
-        <div class="wallpaper-panel" id="wallpaperPanel">
+        <div class="wallpaper-panel" id="wallpaperPanel" role="region" aria-label="壁纸与外观设置">
           <div class="wp-panel-head">
             <span>壁纸与白色主题</span>
-            <button class="btn btn-ghost btn-sm" id="zenModeBtn" type="button">纯享壁纸</button>
+            <button class="btn btn-ghost btn-xs" id="zenModeBtn" type="button">纯享壁纸</button>
           </div>
-          <div class="wp-section-label"><span>背景壁纸</span></div>
-          <div class="wp-thumbs">
-            <button class="wp-thumb-btn" data-wp-index="0" type="button" title="壁纸 1">
+          <div class="wp-section-label"><span>背景壁纸（原壁纸保留 + 本地插画）</span></div>
+          <div class="wp-thumbs" style="--wp-thumb-cols: 3;">
+            <button class="wp-thumb-btn" data-wp-index="0" type="button" title="壁纸 1（远程原图）" aria-label="切换到壁纸 1">
               <img src="https://files.seeusercontent.com/2026/10/31/aE1a/145952531_p1.jpg" alt="壁纸 1" loading="lazy">
             </button>
-            <button class="wp-thumb-btn" data-wp-index="1" type="button" title="壁纸 2">
+            <button class="wp-thumb-btn" data-wp-index="1" type="button" title="壁纸 2（远程原图）" aria-label="切换到壁纸 2">
               <img src="https://files.seeusercontent.com/2026/06/29/uu4H/bg1.jpg" alt="壁纸 2" loading="lazy">
+            </button>
+            <button class="wp-thumb-btn" data-wp-local="assets/wallpaper.jpg" type="button" title="本地典藏壁纸（assets/wallpaper.jpg）" aria-label="切换到本地典藏壁纸">
+              <img src="assets/wallpaper.jpg" alt="本地典藏壁纸" loading="lazy">
             </button>
           </div>
           <div class="wp-section-label"><span>白底通透预设</span></div>
@@ -82,64 +93,75 @@
             <button class="wp-mode-btn" data-overlay-mode="vibrant" type="button">沉浸透视</button>
           </div>
           <div class="wp-section-label"><span>壁纸虚化</span><span id="blurValLabel">3px</span></div>
-          <input class="wp-range" id="blurSlider" type="range" min="0" max="16" value="3">
+          <input class="wp-range" id="blurSlider" type="range" min="0" max="16" value="3" aria-label="壁纸虚化程度">
           <div class="wp-section-label"><span>卡片白底不透明度</span><span id="alphaValLabel">86%</span></div>
-          <input class="wp-range" id="alphaSlider" type="range" min="60" max="98" value="86">
+          <input class="wp-range" id="alphaSlider" type="range" min="60" max="98" value="86" aria-label="卡片白底不透明度">
         </div>
       </div>
     </div>
   </header>
 
-  <main class="main-content">
-    <section class="hero-section">
+  <main class="main-content" id="mainContent">
+    <section class="hero-section" aria-labelledby="heroTitle">
       <div class="container">
-        <div class="hero-card glass-card">
-          <div class="hero-eyebrow">
-            <span>ImmortalWrt Master &amp; VIKINGYFY owrt · QModem 双前端生态</span>
+        <div class="hero-grid">
+          <div class="hero-card glass-card">
+            <div class="hero-eyebrow">ImmortalWrt Master / VIKINGYFY owrt · 8 套编译配置矩阵</div>
+            <h1 class="hero-title" id="heroTitle">
+              H5000M / AP3000M
+              <span class="hero-title-line2">x86 固件发布中心</span>
+            </h1>
+            <p class="hero-subtitle">
+              为 Hiveton H5000M 5G CPE、AirPi AP3000M Wi-Fi 6 路由器与通用 x86_64 软路由打造。
+              提供 QModem Next、经典 QModem 与 Modem Pro 三种互斥模组方案，支持在线 OTA 保留配置直升。
+            </p>
+            <div class="hero-cta">
+              <a href="#downloads" class="btn btn-primary"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> 下载最新固件</a>
+              <a href="#defaults" class="btn btn-secondary">出厂参数速查</a>
+              <a href="#qmodem" class="btn btn-secondary">三方案对比</a>
+            </div>
+            <div class="hero-meta-note">
+              <span>定时构建：每周一 05:00（北京时间）</span>
+              <span>默认主题：Vantage</span>
+              <span>License：MIT</span>
+            </div>
           </div>
-          <h1 class="hero-title">
-            H5000M · AP3000M · x86<br>
-            <span class="gradient-text">全生态自动化定制固件</span>
-          </h1>
-          <p class="hero-subtitle">
-            专为 Hiveton H5000M 5G CPE、AirPi AP3000M Wi-Fi 6 路由器与通用 x86_64 软路由量身打造。
-            支持 QModem Next / 经典 LuCI / Modem Pro 三套方案，无感 OTA 保留配置直升。
-          </p>
-          <div class="hero-cta">
-            <a href="#downloads" class="btn btn-primary">⚡ 立即下载最新固件</a>
-            <a href="#defaults" class="btn btn-secondary">出厂默认参数速查</a>
-            <a href="#hardware" class="btn btn-secondary">机型规格矩阵</a>
-          </div>
+
+          <aside class="hero-aside glass-card" aria-label="构建与选型速览">
+            <div class="aside-head">
+              <span>选型速览</span>
+              <span class="fw-badge fw-badge-classic">v2.7 命名</span>
+            </div>
+            <div class="aside-list">
+              <div class="aside-row"><span class="k">H5000M</span><span class="v">Wi-Fi 7 · MT7987A · 5G CPE</span></div>
+              <div class="aside-row"><span class="k">AP3000M</span><span class="v">Wi-Fi 6 · MT7981B · 空分区校准</span></div>
+              <div class="aside-row"><span class="k">x86_64</span><span class="v">UEFI / Legacy / ISO / VMDK</span></div>
+              <div class="aside-row"><span class="k">模组管理栈</span><span class="v">Next JS / 经典 LuCI / modemd</span></div>
+              <div class="aside-row"><span class="k">配置与发布</span><span class="v">同配置独立 Tag · 不互相覆盖</span></div>
+            </div>
+            <div class="aside-actions">
+              <a href="https://github.com/LianXia233/H5000M-CI-Qmodem/actions" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Actions 构建</a>
+              <a href="https://github.com/LianXia233/H5000M-CI-Qmodem/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">全部 Releases</a>
+            </div>
+          </aside>
         </div>
 
         <div class="stat-bar">
           <div class="stat-card glass-card">
             <div class="stat-icon">3</div>
-            <div class="stat-info">
-              <h4>3 大架构</h4>
-              <p>H5000M / AP3000M / x86</p>
-            </div>
+            <div class="stat-info"><h4>三大硬件平台</h4><p>H5000M / AP3000M / x86</p></div>
           </div>
           <div class="stat-card glass-card">
-            <div class="stat-icon" style="background:var(--indigo-soft); color:var(--indigo);">UI</div>
-            <div class="stat-info">
-              <h4>多前端方案</h4>
-              <p>Next 现代版 / LuCI / Modem Pro</p>
-            </div>
+            <div class="stat-icon si-indigo">UI</div>
+            <div class="stat-info"><h4>三种前端方案</h4><p>Next 现代版 / 经典 / Modem Pro</p></div>
           </div>
           <div class="stat-card glass-card">
-            <div class="stat-icon" style="background:var(--emerald-soft); color:var(--emerald);">5G</div>
-            <div class="stat-info">
-              <h4>160MHz</h4>
-              <p>Wi-Fi 7 &amp; 6 满血超宽频</p>
-            </div>
+            <div class="stat-icon si-emerald">5G</div>
+            <div class="stat-info"><h4>160MHz 频宽</h4><p>Wi-Fi 7 EHT160 / Wi-Fi 6 HE160</p></div>
           </div>
           <div class="stat-card glass-card">
-            <div class="stat-icon" style="background:var(--amber-soft); color:var(--amber);">OTA</div>
-            <div class="stat-info">
-              <h4>无感 OTA</h4>
-              <p>设备指纹锚点 保留配置直升</p>
-            </div>
+            <div class="stat-icon si-amber">OTA</div>
+            <div class="stat-info"><h4>无感在线升级</h4><p>配置规则锚点 · 保留配置直升</p></div>
           </div>
         </div>
       </div>
@@ -148,47 +170,49 @@
     <section class="section-block" id="downloads">
       <div class="container">
         <div class="section-header">
-          <span class="section-tag">RELEASE CENTER</span>
+          <span class="section-tag">Release Center</span>
           <h2 class="section-title">固件版本与产物下载中心</h2>
-          <p class="section-desc">支持实时切换下载加速源，自动区分各机型与 QModem 前端架构，包含 Sysupgrade、VMDK、ISO 等全格式产物。</p>
+          <p class="section-desc">实时读取 GitHub Releases，按机型与模组前端精确归类；支持切换下载加速源、复制 SHA256 校验值，X86 多格式镜像折叠收纳。</p>
         </div>
 
         <div class="filter-panel glass-card">
           <div class="filter-row">
-            <div class="filter-group">
-              <span class="filter-label">机型筛选：</span>
+            <div class="filter-group" role="group" aria-label="按机型筛选">
+              <span class="filter-label">机型筛选</span>
               <button class="chip active" data-device="all" type="button">全部机型</button>
               <button class="chip" data-device="H5000M" type="button">H5000M (5G CPE)</button>
-              <button class="chip" data-device="AP3000M" type="button">AP3000M (WiFi6)</button>
-              <button class="chip" data-device="X86" type="button">x86 通用软路由</button>
+              <button class="chip" data-device="AP3000M" type="button">AP3000M (WiFi 6)</button>
+              <button class="chip" data-device="X86" type="button">x86 软路由</button>
             </div>
-            <div class="search-input-box">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input type="text" id="searchInput" placeholder="搜索文件名、版本或标签...">
+            <div class="search-input-box" id="searchBoxWrap">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="text" id="searchInput" placeholder="搜索文件名、配置名、日期或标签..." aria-label="搜索固件">
+              <button type="button" class="search-clear-btn" id="clearSearchBtn" aria-label="清空搜索">×</button>
             </div>
           </div>
 
           <div class="filter-row">
-            <div class="filter-group">
-              <span class="filter-label">前端版本：</span>
-              <button class="chip active" data-variant="all" type="button">全部</button>
+            <div class="filter-group" role="group" aria-label="按前端方案筛选">
+              <span class="filter-label">前端方案</span>
+              <button class="chip active" data-variant="all" type="button">全部方案</button>
               <button class="chip" data-variant="next" type="button">QModem Next (现代 JS)</button>
-              <button class="chip" data-variant="classic" type="button">QModem (传统 LuCI)</button>
-              <button class="chip" data-variant="modem-pro" type="button">Modem Pro 统一版</button>
+              <button class="chip" data-variant="classic" type="button">经典 QModem (LuCI)</button>
+              <button class="chip" data-variant="modem-pro" type="button">Modem Pro (统一版)</button>
             </div>
           </div>
 
           <div class="hub-meta-bar">
             <div class="status-indicator-box">
-              <span class="pulse-dot"></span>
+              <span class="pulse-dot" id="releasePulseDot"></span>
               <span id="releaseStatusText">正在查询 GitHub Releases...</span>
-              <button class="btn btn-secondary btn-sm" onclick="window.appFetchReleases()" type="button">
+              <button class="btn btn-secondary btn-xs" id="refreshBtn" type="button">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
                 <span id="refreshBtnText">刷新云端 Release</span>
               </button>
             </div>
             <div class="acceleration-box">
-              <span class="accel-title">下载加速源：</span>
-              <div class="segmented-control" id="mirrorSelector">
+              <span class="accel-title">下载加速源</span>
+              <div class="segmented-control" id="mirrorSelector" role="group" aria-label="下载加速源">
                 <button class="segment-btn active" data-mirror="acg2" type="button">gh.acg2.mom (推荐)</button>
                 <button class="segment-btn" data-mirror="ghproxy" type="button">GHProxy</button>
                 <button class="segment-btn" data-mirror="direct" type="button">GitHub 直链</button>
@@ -197,15 +221,30 @@
           </div>
         </div>
 
+        <div class="result-toolbar">
+          <div class="result-left">
+            <span id="resultCountText">正在加载版本列表</span>
+            <button class="text-btn" id="resetFilterBtn" type="button">重置筛选</button>
+          </div>
+          <div class="result-right">
+            <label for="sortSelect">排序</label>
+            <select id="sortSelect" class="sort-select">
+              <option value="default">发布默认顺序</option>
+              <option value="date">按编译日期最新</option>
+              <option value="device">按机型归组</option>
+            </select>
+          </div>
+        </div>
+
         <div class="firmware-grid" id="releasesContainer"></div>
 
-        <div class="defaults-tip-banner" style="margin-top:24px;">
+        <div class="tip-banner">
           <div>
             <strong>固件刷写与升级简明建议</strong>
-            <ul style="margin-top:6px; padding-left:18px;">
-              <li><strong>已安装本固件用户</strong>：推荐直接使用后台 <code>系统 → 在线升级</code>，内置设备唯一锚点自动匹配对应 Release，保留配置直升。</li>
-              <li><strong>H5000M / AP3000M 初次刷入</strong>：下载对应机型的 <code>*-sysupgrade.bin</code>，通过 U-Boot Web 恢复页面或原系统升级入口刷入。</li>
-              <li><strong>x86 软路由安装</strong>：UEFI 引导推荐使用 <code>*-combined-efi.img.gz</code> 解压写入，Legacy BIOS 请使用 <code>*-combined.img.gz</code>；亦提供 <code>.vmdk</code> 与 <code>.iso</code> 镜像。</li>
+            <ul>
+              <li><strong>已安装本固件用户</strong>：推荐直接使用后台 <code>系统 → 在线升级</code>，内置规则自动匹配对应 Release，保留配置直升。</li>
+              <li><strong>H5000M / AP3000M 初次刷入</strong>：下载对应机型的 <code>*-sysupgrade.bin</code>，通过 U-Boot Web 恢复页或原系统升级入口刷入。</li>
+              <li><strong>x86 软路由安装</strong>：UEFI 引导选 <code>*-combined-efi.img.gz</code> 解压写入；Legacy BIOS 选 <code>*-combined.img.gz</code>；同时提供 <code>.vmdk</code> 与 <code>.iso</code> 镜像（X86 仅提供 Next 与经典 QModem 两套方案，无 Modem Pro）。</li>
             </ul>
           </div>
         </div>
@@ -215,50 +254,53 @@
     <section class="section-block" id="hardware">
       <div class="container">
         <div class="section-header">
-          <span class="section-tag">HARDWARE ECOSYSTEM</span>
+          <span class="section-tag">Hardware Ecosystem</span>
           <h2 class="section-title">硬件支持与平台架构矩阵</h2>
-          <p class="section-desc">定时构建中 QModem / QModem Next 默认基于 ImmortalWrt 官方 Master 分支、Modem Pro 默认基于 VIKINGYFY/immortalwrt 的 owrt 分支；手动构建可按配置选择多套允许源码（分支自动匹配，X86 固定官方 Master）。</p>
+          <p class="section-desc">定时构建中 QModem Next 与经典 QModem 基于 ImmortalWrt 官方 Master，Modem Pro 基于 VIKINGYFY/immortalwrt 的 owrt 分支；手动构建可选多套允许源码（X86 固定官方 Master）。点击卡片按钮可直接筛选对应机型固件。</p>
         </div>
 
         <div class="grid-3">
-          <div class="device-card glass-card glass-card-interactive">
+          <article class="device-card glass-card glass-card-interactive">
             <h3 class="device-name">Hiveton H5000M</h3>
-            <p style="font-size:0.86rem; color:var(--text-muted);">高性能 5G CPE（旗舰蜂窝终端）</p>
+            <p class="device-sub">高性能 5G CPE（旗舰蜂窝终端）</p>
             <ul class="hw-spec-list">
-              <li class="hw-spec-item"><span class="hw-spec-label">主控 SoC</span><span class="hw-spec-val">MediaTek Filogic (MT7987A + MT7996E)</span></li>
+              <li class="hw-spec-item"><span class="hw-spec-label">主控平台</span><span class="hw-spec-val">MT7987A + MT7996E</span></li>
               <li class="hw-spec-item"><span class="hw-spec-label">5G 模组</span><span class="hw-spec-val">鼎桥 TD-Tech MT5700M</span></li>
               <li class="hw-spec-item"><span class="hw-spec-label">Wi-Fi 规格</span><span class="hw-spec-val">Wi-Fi 7 (802.11be · 160MHz)</span></li>
-              <li class="hw-spec-item"><span class="hw-spec-label">散热控制</span><span class="hw-spec-val">双路温感 PWM 阶梯风扇调速</span></li>
-              <li class="hw-spec-item"><span class="hw-spec-label">链路调度</span><span class="hw-spec-val">5G / WAN 智能秒切与多线容灾</span></li>
+              <li class="hw-spec-item"><span class="hw-spec-label">散热控制</span><span class="hw-spec-val">双路温感 PWM 风扇调速</span></li>
+              <li class="hw-spec-item"><span class="hw-spec-label">链路调度</span><span class="hw-spec-val">四模式网络热备（metric）</span></li>
             </ul>
-            <div class="hw-special-tag">配备 <code>luci-app-h5000m-fancontrol</code> 双温感风扇调度与 <code>luci-app-h5000m-netmode</code> 网络热备。</div>
-          </div>
+            <div class="hw-special-tag">配备 <code>luci-app-h5000m-fancontrol</code> 风扇调度与 <code>luci-app-h5000m-netmode</code> 网络热备。</div>
+            <button type="button" class="hw-card-action" data-filter-jump-device="H5000M"><span>筛选 H5000M 固件</span><span>→</span></button>
+          </article>
 
-          <div class="device-card glass-card glass-card-interactive">
+          <article class="device-card glass-card glass-card-interactive">
             <h3 class="device-name">AirPi AP3000M</h3>
-            <p style="font-size:0.86rem; color:var(--text-muted);">高性价比 Wi-Fi 6 路由器</p>
+            <p class="device-sub">高性价比 Wi-Fi 6 路由器</p>
             <ul class="hw-spec-list">
               <li class="hw-spec-item"><span class="hw-spec-label">主控 SoC</span><span class="hw-spec-val">MediaTek Filogic 820 (MT7981B)</span></li>
               <li class="hw-spec-item"><span class="hw-spec-label">无线驱动</span><span class="hw-spec-val">官方开源 mt76 驱动</span></li>
               <li class="hw-spec-item"><span class="hw-spec-label">Wi-Fi 规格</span><span class="hw-spec-val">Wi-Fi 6 (802.11ax · 160MHz)</span></li>
-              <li class="hw-spec-item"><span class="hw-spec-label">校准恢复</span><span class="hw-spec-val">自动写 factory 分区 + MAC 绑定</span></li>
+              <li class="hw-spec-item"><span class="hw-spec-label">校准恢复</span><span class="hw-spec-val">空 factory 分区自动写模板 + MAC 绑定</span></li>
               <li class="hw-spec-item"><span class="hw-spec-label">网口顺序</span><span class="hw-spec-val">Modem Pro 与主线 LAN/WAN 相反</span></li>
             </ul>
-            <div class="hw-special-tag">内置 <code>99-ap3000m-eeprom</code> 开机自启服务，自动提取真实物理 MAC 写入校准模板，开箱即用。</div>
-          </div>
+            <div class="hw-special-tag">内置 <code>AP3000M-EEPROM</code> 校准机制：检测到空校准分区才写入模板，不覆盖原厂已有数据。</div>
+            <button type="button" class="hw-card-action" data-filter-jump-device="AP3000M"><span>筛选 AP3000M 固件</span><span>→</span></button>
+          </article>
 
-          <div class="device-card glass-card glass-card-interactive">
+          <article class="device-card glass-card glass-card-interactive">
             <h3 class="device-name">x86_64 通用架构</h3>
-            <p style="font-size:0.86rem; color:var(--text-muted);">工控机 / 软路由 / 物理 PC / 虚拟机</p>
+            <p class="device-sub">工控机 / 软路由 / 物理 PC / 虚拟机</p>
             <ul class="hw-spec-list">
-              <li class="hw-spec-item"><span class="hw-spec-label">架构平台</span><span class="hw-spec-val">x86_64 64位通用架构</span></li>
-              <li class="hw-spec-item"><span class="hw-spec-label">适用形态</span><span class="hw-spec-val">J4125 / N5105 / N100 / 多网口PC</span></li>
+              <li class="hw-spec-item"><span class="hw-spec-label">架构平台</span><span class="hw-spec-val">x86_64 64 位通用架构</span></li>
+              <li class="hw-spec-item"><span class="hw-spec-label">适用形态</span><span class="hw-spec-val">J4125 / N5105 / N100 / 多网口 PC</span></li>
               <li class="hw-spec-item"><span class="hw-spec-label">虚拟化</span><span class="hw-spec-val">PVE / ESXi / VMware / Hyper-V</span></li>
-              <li class="hw-spec-item"><span class="hw-spec-label">存储扩展</span><span class="hw-spec-val">NVMe + BTRFS + Samba4 私有 NAS</span></li>
-              <li class="hw-spec-item"><span class="hw-spec-label">加速支持</span><span class="hw-spec-val">kmod-cryptodev 硬件加解密</span></li>
+              <li class="hw-spec-item"><span class="hw-spec-label">存储扩展</span><span class="hw-spec-val">NVMe + BTRFS + Samba4 轻 NAS</span></li>
+              <li class="hw-spec-item"><span class="hw-spec-label">源码锁定</span><span class="hw-spec-val">固定官方 immortalwrt/master</span></li>
             </ul>
-            <div class="hw-special-tag">自动构建 UEFI / Legacy BIOS、直接安装 ISO 及 VMware 虚拟磁盘 <code>.vmdk</code>，覆盖 Intel i225/i226 2.5G 网卡。</div>
-          </div>
+            <div class="hw-special-tag">自动构建 UEFI / Legacy BIOS、ISO 安装盘与 VMware 虚拟磁盘，覆盖 Intel i225 / i226 2.5G 网卡。</div>
+            <button type="button" class="hw-card-action" data-filter-jump-device="X86"><span>筛选 x86 固件</span><span>→</span></button>
+          </article>
         </div>
       </div>
     </section>
@@ -266,48 +308,72 @@
     <section class="section-block" id="qmodem">
       <div class="container">
         <div class="section-header">
-          <span class="section-tag">CELLULAR ECOLOGY</span>
-          <h2 class="section-title">QModem 蜂窝模组双方案深度对比</h2>
-          <p class="section-desc">QModem 双前端提供两套独立方案选型，互斥编译绝不冲突；H5000M / AP3000M 另提供 Modem Pro 统一版。</p>
+          <span class="section-tag">Cellular Stacks</span>
+          <h2 class="section-title">三种模组管理方案深度对比</h2>
+          <p class="section-desc">QModem Next 与经典 QModem 共享 QModem 驱动核心、前端形态不同；Modem Pro 为独立 Rust 融合方案，不依赖 QModem 包栈，互不混装。</p>
         </div>
 
-        <div class="glass-card" style="padding:20px;">
+        <div class="glass-card" style="padding: 20px;">
+          <div class="table-scroll-hint">小屏可左右滑动查看完整对比表</div>
           <div class="compare-table-wrap">
-            <table class="compare-table">
+            <table class="compare-table" style="min-width: 820px;">
               <thead>
                 <tr>
-                  <th class="col-feature">对比维度</th>
-                  <th>🚀 <code>*-qmodem-next</code>（现代化版）</th>
-                  <th>🏮 <code>*-qmodem</code>（传统经典版）</th>
+                  <th>对比维度</th>
+                  <th><code>*-qmodem-next</code>（现代化版）</th>
+                  <th><code>*-qmodem</code>（传统经典版）</th>
+                  <th><code>*-modem-pro</code>（统一版）</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td class="col-feature">前端架构与体验</td>
-                  <td><strong>现代响应式 JavaScript 单页视图</strong>：交互顺滑，无网页白屏刷新，实时流式更新</td>
-                  <td><strong>经典 LuCI CBI / JS 页面架构</strong>：熟悉传统的 OpenWrt 界面结构与树状菜单排布</td>
+                  <td class="col-feature">LuCI 主包</td>
+                  <td><code>luci-app-qmodem-next</code></td>
+                  <td><code>luci-app-qmodem</code> + 简中语言包</td>
+                  <td><code>modem-pro</code>（单一融合包）</td>
                 </tr>
                 <tr>
-                  <td class="col-feature">短信管理生态</td>
-                  <td>深度整合 <strong><code>sms-forwarder-next</code></strong>，支持现代短信转发与 Webhook 推送</td>
-                  <td>配合原生 <strong><code>sms-tool</code></strong> 与 <code>sms-tool_q</code> 短信收发控制套件</td>
+                  <td class="col-feature">界面形态</td>
+                  <td>现代响应式 JavaScript 单页视图，交互顺滑</td>
+                  <td>经典 LuCI 表单界面与树状菜单</td>
+                  <td>ucode / JS 界面（移动网络 → 5G 终端）</td>
                 </tr>
                 <tr>
-                  <td class="col-feature">本地化语言</td>
-                  <td>现代 Web 组件原生多语言响应设计，自适应浏览器语言偏好</td>
-                  <td>完整匹配 <strong><code>luci-i18n-qmodem-zh-cn</code></strong> 官方简体中文语言包</td>
+                  <td class="col-feature">后端与协议</td>
+                  <td>QModem 核心 + <code>ubus-at-daemon</code> / 标准 QMI 驱动</td>
+                  <td>QModem 核心（含移远定制拨号选项）+ QMI</td>
+                  <td>Rust 守护进程 <code>modemd</code>，原生接管 QMI / MBIM 并经 netifd 纳管</td>
                 </tr>
                 <tr>
-                  <td class="col-feature">底层核心引擎</td>
-                  <td colspan="2" style="text-align:center; background:#f8fafc; font-weight:600;">✅ 两者底层共享 <code>qmodem</code> 核心、<code>ubus-at-daemon</code>、<code>tom_modem</code>、<code>modem_scan</code> 与标准 QMI 通用驱动</td>
+                  <td class="col-feature">短信组件</td>
+                  <td><code>sms-forwarder-next</code> 短信转发中心</td>
+                  <td><code>sms-tool</code> / <code>sms-tool_q</code></td>
+                  <td><code>modemd</code> 内置管理（不依赖 QModem 短信栈）</td>
                 </tr>
                 <tr>
-                  <td class="col-feature">驱动互斥机制</td>
-                  <td colspan="2" style="text-align:center; background:#f8fafc; font-weight:600;">🔒 显式锁定通用 <code>kmod-usb-net-qmi-wwan</code>，编译期精准剔除冗余冲突驱动</td>
+                  <td class="col-feature">默认源码（定时）</td>
+                  <td><code>immortalwrt/master</code></td>
+                  <td><code>immortalwrt/master</code></td>
+                  <td><code>VIKINGYFY/owrt</code></td>
+                </tr>
+                <tr>
+                  <td class="col-feature">支持机型</td>
+                  <td>H5000M / AP3000M / x86_64</td>
+                  <td>H5000M / AP3000M / x86_64</td>
+                  <td>仅 H5000M / AP3000M</td>
+                </tr>
+                <tr>
+                  <td class="col-feature">包源隔离</td>
+                  <td colspan="2">克隆 <code>FUjr/QModem</code> 并注册为本地 feed</td>
+                  <td>跳过 QModem feed，使用独立 <code>modem-pro-unified</code> feed</td>
                 </tr>
               </tbody>
             </table>
           </div>
+        </div>
+
+        <div class="tip-banner">
+          <div><strong>Modem Pro 编译加速：</strong>构建期注入 <code>MODEM_PRO_HOST_RUST=1</code> 由 Runner 宿主 rustup 直编 <code>modemd</code>，避免 OpenWrt 从源码重编整套 Rust 工具链（节省约 1.5～3 小时工具链开销）。</div>
         </div>
       </div>
     </section>
@@ -315,35 +381,35 @@
     <section class="section-block" id="features">
       <div class="container">
         <div class="section-header">
-          <span class="section-tag">DEEP OPTIMIZATION</span>
+          <span class="section-tag">Deep Optimization</span>
           <h2 class="section-title">CPE 专属硬件套件与底层加速能力</h2>
-          <p class="section-desc">集成模组调试、阶梯温控风扇、双模秒切与企业级 SD-WAN 跨域组网。</p>
+          <p class="section-desc">围绕 5G 模组调试、阶梯温控风扇、四模式网络热备与异地组网构建的开箱体验。</p>
         </div>
 
         <div class="grid-3">
           <div class="feat-card glass-card">
             <h3>5G 模组通用管理</h3>
-            <p>基于 QModem ubus 接口，支持固件版本、频段锁定、RSRP/RSRQ/SINR 信号指标、基站小区信息、APN 配置与在线 AT 指令交互台。</p>
+            <p>QModem 方案提供信号指标（RSRP / RSRQ / SINR）、小区信息、锁频、APN 与 AT 指令台；Modem Pro 由 <code>modemd</code> 原生管理 QMI / MBIM 链路。</p>
           </div>
           <div class="feat-card glass-card">
             <h3>双温感智能风扇温控</h3>
-            <p>实时轮询 CPU 核心与 5G 模组温度，依据动态温控曲线实现多阶 PWM 线性/阶梯变速，兼顾静音与高负载散热。</p>
+            <p>实时采集 SoC 核心与 5G 模组温度，依据动态温控曲线实现多阶 PWM 线性/阶梯调速，兼顾静音与高负载散热。</p>
           </div>
           <div class="feat-card glass-card">
-            <h3>网络模式毫秒切换</h3>
-            <p>自由切换「纯 5G 蜂窝」「纯 WAN 有线」与「双线负载均衡 / 主备热备」，深度联动 <code>mwan3</code> 探针实现断网毫秒级无感切流。</p>
+            <h3>四模式网络热备</h3>
+            <p><code>luci-app-h5000m-netmode</code> 支持 <code>wan_first</code> / <code>modem_first</code> / <code>wan_only</code> / <code>modem_only</code> 四种模式，通过路由 metric 主备倒换，无需 mwan3。</p>
           </div>
           <div class="feat-card glass-card">
             <h3>固件在线直升 (OTA)</h3>
-            <p>固件出厂烙印设备唯一特征锚点，运行时精准命中对应 Release，默认启用保留配置升级（<code>keep_config</code>）并内置国内高速通道。</p>
+            <p>预装 <code>luci-app-online-upgrade</code>，出厂写入精确配置前缀与升级规则，自动匹配对应 Release，默认保留配置直升。</p>
           </div>
           <div class="feat-card glass-card">
             <h3>硬件加解密与轻量 NAS</h3>
-            <p>开启 <code>kmod-cryptodev</code> 与 <code>kmod-tls</code> 卸载 CPU 加解密负荷；集成 NVMe、BTRFS 与 Samba4，轻松化身局域网共享盘。</p>
+            <p>集成 <code>kmod-cryptodev</code> 与 <code>kmod-tls</code> 卸载加解密负荷；支持 NVMe、BTRFS 与 Samba4，并内置 mini-diskmanager 磁盘管理。</p>
           </div>
           <div class="feat-card glass-card">
-            <h3>跨地域异地安全组网</h3>
-            <p>内置 Tailscale、EasyTier 等现代化 SD-WAN 虚拟组网协议，无需公网 IP 即可实现远程穿透与内网资产访问。</p>
+            <h3>异地组网与代理分流</h3>
+            <p>默认预装 <code>luci-app-easytier</code> 异地组网与 <code>HomeProxy</code> 分流工具，配合 Vantage 默认主题与中文 TTYD Web 终端开箱即用。</p>
           </div>
         </div>
       </div>
@@ -352,9 +418,9 @@
     <section class="section-block" id="defaults">
       <div class="container">
         <div class="section-header">
-          <span class="section-tag">OUT OF THE BOX</span>
+          <span class="section-tag">Out of the Box</span>
           <h2 class="section-title">出厂默认配置与快速登入面板</h2>
-          <p class="section-desc">首次刷机引导或恢复出厂设置后的参数表，支持一键复制常用地址与无线密钥。</p>
+          <p class="section-desc">参数与仓库 <code>Config/OWRT-DEFAULT.txt</code> 保持一致（工作流显式传入参数优先于该文件）。支持一键复制常用地址与密钥。</p>
         </div>
 
         <div class="grid-3">
@@ -362,59 +428,60 @@
             <span class="spec-label">后台管理地址 (IPv4)</span>
             <div class="spec-val-box">
               <span class="spec-value">192.168.10.1</span>
-              <button class="copy-btn" onclick="window.appCopy('192.168.10.1', '后台地址')" type="button" title="复制">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-              </button>
+              <button class="copy-btn" data-copy="192.168.10.1" data-copy-label="后台地址" type="button" title="复制后台地址" aria-label="复制后台地址"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
             </div>
-            <div class="spec-note">浏览器直接访问即可</div>
+            <div class="spec-note"><a href="http://192.168.10.1" target="_blank" rel="noopener noreferrer">http://192.168.10.1 打开后台 ↗</a></div>
           </div>
+
           <div class="spec-item-card glass-card">
             <span class="spec-label">默认登录用户 &amp; 密码</span>
             <div class="spec-val-box">
-              <span class="spec-value" style="color:var(--emerald);">root / 无密码</span>
+              <span class="spec-value is-emerald">root / 无密码</span>
             </div>
             <div class="spec-note">直接回车登录，首次建议修改</div>
           </div>
+
           <div class="spec-item-card glass-card">
             <span class="spec-label">默认 Wi-Fi 名称 (SSID)</span>
             <div class="spec-val-box">
               <span class="spec-value">OWRT</span>
-              <button class="copy-btn" onclick="window.appCopy('OWRT', 'Wi-Fi 名称')" type="button" title="复制">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-              </button>
+              <button class="copy-btn" data-copy="OWRT" data-copy-label="Wi-Fi 名称" type="button" title="复制 SSID" aria-label="复制 SSID"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
             </div>
-            <div class="spec-note">2.4G 与 5G 双频合一</div>
+            <div class="spec-note">2.4G 与 5G 双频同名</div>
           </div>
+
           <div class="spec-item-card glass-card">
             <span class="spec-label">默认 Wi-Fi 接入密码</span>
             <div class="spec-val-box">
               <span class="spec-value">12345678</span>
-              <button class="copy-btn" onclick="window.appCopy('12345678', 'Wi-Fi 密码')" type="button" title="复制">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-              </button>
+              <button class="copy-btn" data-copy="12345678" data-copy-label="Wi-Fi 密码" type="button" title="复制密码" aria-label="复制 Wi-Fi 密码"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
             </div>
-            <div class="spec-note">WPA/WPA2 PSK 混合加密</div>
+            <div class="spec-note">psk-mixed（WPA / WPA2 混合加密）</div>
           </div>
+
           <div class="spec-item-card glass-card">
-            <span class="spec-label">无线频宽上限</span>
+            <span class="spec-label">无线频宽默认上限</span>
             <div class="spec-val-box">
-              <span class="spec-value" style="font-size:1.1rem;">2.4G 40M · 5G 160M</span>
+              <span class="spec-value" style="font-size: 1.06rem;">2.4G 40M · 5G 160M</span>
             </div>
-            <div class="spec-note">满血吞吐速率</div>
+            <div class="spec-note">H5000M 为 EHT160 · AP3000M 为 HE160</div>
           </div>
+
           <div class="spec-item-card glass-card">
             <span class="spec-label">时区与国家码</span>
             <div class="spec-val-box">
-              <span class="spec-value" style="font-size:1.1rem;">CST-8 (CN)</span>
+              <span class="spec-value" style="font-size: 1.06rem;">CST-8 (CN)</span>
+              <button class="copy-btn" data-copy="Asia/Shanghai" data-copy-label="IANA 时区 Asia/Shanghai" type="button" title="复制时区名" aria-label="复制时区名"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
             </div>
-            <div class="spec-note">合规高功率信道</div>
+            <div class="spec-note">IANA 时区 Asia/Shanghai</div>
           </div>
         </div>
 
-        <div class="defaults-tip-banner">
+        <div class="tip-banner">
           <div>
-            <strong>初次接入指引</strong>：刷机完成后等待 1-2 分钟让系统执行 EEPROM 恢复与分区展开。连接 <code>OWRT</code> 无线网络（密码 <code>12345678</code>）或网线接入 LAN 口，访问 <code>http://192.168.10.1</code> 即可登录。
-            <div style="margin-top:6px;"><strong>AP3000M 网口提醒</strong>：QModem 固件（immortalwrt 主线）与 Modem Pro 固件（VIKINGYFY owrt）的 LAN / WAN 顺序相反，互刷后请调换网线。</div>
+            <strong>初次接入指引</strong>：刷机后等待 1～2 分钟完成首次初始化，连接 <code>OWRT</code>（密码 <code>12345678</code>）或接入 LAN 网线，访问 <code>http://192.168.10.1</code>。
+            默认主题为 <strong>Vantage</strong>（同时预装 Aurora 与切换插件，可在「系统 → 语言和界面」切换）；默认 NTP 为 <code>ntp.tencent.com</code>、<code>time.cloudflare.com</code>、<code>ntp.aliyun.com</code>。
+            <div style="margin-top:6px;"><strong>AP3000M 网口提醒</strong>：QModem 主线固件与 Modem Pro（VIKINGYFY owrt）的 LAN / WAN 网口顺序相反，互刷后请调换网线。</div>
           </div>
         </div>
       </div>
@@ -423,106 +490,107 @@
     <section class="section-block" id="ci-guide">
       <div class="container">
         <div class="section-header">
-          <span class="section-tag">GITHUB ACTIONS</span>
+          <span class="section-tag">GitHub Actions</span>
           <h2 class="section-title">自动化云编译流程与自定义构建指引</h2>
-          <p class="section-desc">无需在本地搭建复杂的 Linux 交叉编译环境，完全依托 GitHub Actions 云端编排。</p>
+          <p class="section-desc">无需本地交叉编译环境，完全依托 GitHub Actions 云端编排构建并自动发布 Releases。</p>
         </div>
 
         <div class="ci-steps-grid">
           <div class="ci-step-card glass-card">
             <div class="ci-step-badge">1</div>
             <div class="ci-step-title">Fork 个人仓库</div>
-            <div class="ci-step-desc">点击仓库右上角 <code>Fork</code> 按钮，将项目克隆到你的个人 GitHub 账号下。</div>
+            <div class="ci-step-desc">点击仓库右上角 <code>Fork</code> 按钮，将项目克隆到自己的 GitHub 账号下。</div>
           </div>
           <div class="ci-step-card glass-card">
             <div class="ci-step-badge">2</div>
             <div class="ci-step-title">启用 Actions 权限</div>
-            <div class="ci-step-desc">进入 Fork 后的仓库，在 <code>Actions</code> 选项卡中点击启用工作流执行权限。</div>
+            <div class="ci-step-desc">进入 Fork 后的仓库，在 <code>Actions</code> 选项卡启用工作流执行权限。</div>
           </div>
           <div class="ci-step-card glass-card">
             <div class="ci-step-badge">3</div>
             <div class="ci-step-title">触发 WRT-BUILD</div>
-            <div class="ci-step-desc">选择机型配置与源码仓库（分支自动匹配），可按需追加 PACKAGE 插件包（TEST 默认 false 直接编译正式固件）。</div>
+            <div class="ci-step-desc">选择配置与源码（分支自动匹配）。<code>TEST</code> 默认 <code>false</code> 直接编译正式固件，勾选则仅做配置预演。</div>
           </div>
           <div class="ci-step-card glass-card">
             <div class="ci-step-badge">4</div>
             <div class="ci-step-title">发布与产物下载</div>
-            <div class="ci-step-desc">构建完成后自动在 Releases 生成专属固件产物，支持在线 OTA 自动检查。</div>
+            <div class="ci-step-desc">编译完成后按配置独立 Tag 自动发布到 Releases，设备端在线升级即可检测。</div>
           </div>
         </div>
 
-        <div class="glass-card" style="padding:20px;">
-          <h4 style="font-size:0.95rem; font-weight:800; margin-bottom:12px;">云端流水线职责一览</h4>
+        <div class="glass-card" style="padding: 20px;">
+          <h3 style="font-size: 1.02rem; font-weight: 800; margin-bottom: 12px;">云端流水线职责一览</h3>
+          <div class="table-scroll-hint">小屏可左右滑动查看完整表格</div>
           <div class="compare-table-wrap">
             <table class="compare-table">
               <thead>
-                <tr>
-                  <th>工作流名称</th>
-                  <th>触发机制</th>
-                  <th>核心职能</th>
-                </tr>
+                <tr><th>工作流名称</th><th>触发机制</th><th>核心职能</th></tr>
               </thead>
               <tbody>
                 <tr>
                   <td><code>WRT-BUILD</code></td>
                   <td>手动 <code>workflow_dispatch</code></td>
-                  <td>自定义按需编译，自动匹配分支（X86 固定使用 immortalwrt/master）；支持 <code>TEST=true</code> 语法检查</td>
+                  <td>自定义按需编译；支持 3 个源码仓库白名单（分支自动匹配，X86 固定官方 master）；<code>TEST=true</code> 仅做语法与配置预演</td>
                 </tr>
                 <tr>
                   <td><code>MTK-AUTO</code></td>
-                  <td>每周一定时 / 手动</td>
-                  <td>全自动并行构建 H5000M 与 AP3000M 的三版本固件（QModem Next / QModem / Modem Pro）</td>
+                  <td>周一 05:00（北京）/ 手动</td>
+                  <td>定时并行构建 H5000M 与 AP3000M 的 6 个变体（QModem Next / 经典 QModem / Modem Pro）</td>
                 </tr>
                 <tr>
                   <td><code>OWRT-ALL</code></td>
-                  <td>每周一定时 / 手动</td>
-                  <td>全自动构建通用 x86_64 平台的双版本固件（含 EFI / Legacy / ISO / VMDK）</td>
+                  <td>周一 05:00（北京）/ 手动</td>
+                  <td>定时并行构建通用 x86_64 的双版本固件（各含 EFI / Legacy / ISO / VMDK 共 6 种镜像）</td>
                 </tr>
                 <tr>
                   <td><code>Auto-Clean</code></td>
-                  <td>每日 05:00 (CST) / 手动</td>
-                  <td>回收超过 30 天的编译日志；旧版本 Releases 在新版本发布成功后再自动清理</td>
+                  <td>每日 05:00（北京）/ 手动</td>
+                  <td>回收超过 30 天的编译运行记录；Releases 不在编译前清空，按保留策略轮换旧版本</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
+
+        <div class="tip-banner tip-warn">
+          <div><strong>手动构建常见坑点</strong>：<code>WRT-BUILD</code> 的 <code>SOURCE</code> 下拉默认是 <code>immortalwrt/immortalwrt</code>。手动编译 <code>*-modem-pro</code> 时若不把 <code>SOURCE</code> 手动改为 <code>VIKINGYFY/immortalwrt</code>，会按官方 master 分支编译而非定时构建使用的 <code>owrt</code> 分支。</div>
+        </div>
       </div>
     </section>
 
-    <section class="section-block">
+    <section class="section-block" aria-labelledby="creditsTitle">
       <div class="container">
         <div class="section-header">
-          <span class="section-tag">OPEN SOURCE COMMUNITY</span>
-          <h2 class="section-title">致敬与鸣谢</h2>
-          <p class="section-desc">本固件的诞生离不开开源社区各位开发者的无私奉献与卓越代码贡献。</p>
+          <span class="section-tag">Open Source Community</span>
+          <h2 class="section-title" id="creditsTitle">致敬与鸣谢</h2>
+          <p class="section-desc">本固件的构建离不开开源社区开发者的持续贡献。</p>
         </div>
 
         <div class="credits-grid">
           <a href="https://github.com/immortalwrt/immortalwrt" target="_blank" rel="noopener noreferrer" class="credit-card glass-card glass-card-interactive">
             <div class="credit-name"><span>ImmortalWrt</span><span>↗</span></div>
             <div class="credit-role">底包源码基石</div>
-            <div class="credit-desc">稳定强大的官方主线路由系统，提供先进的内核特性与软件包生态。</div>
+            <div class="credit-desc">稳定主线路由系统，提供内核特性与软件包生态。</div>
           </a>
           <a href="https://github.com/VIKINGYFY/OpenWRT-CI" target="_blank" rel="noopener noreferrer" class="credit-card glass-card glass-card-interactive">
             <div class="credit-name"><span>VIKINGYFY</span><span>↗</span></div>
             <div class="credit-role">编译框架与优化</div>
-            <div class="credit-desc">提供可靠的基础底包配置参考与高可扩展自动化云端编译架构。</div>
+            <div class="credit-desc">基础底包配置参考、云端构建架构与 owrt 源码分支。</div>
           </a>
           <a href="https://github.com/FAN789" target="_blank" rel="noopener noreferrer" class="credit-card glass-card glass-card-interactive">
             <div class="credit-name"><span>FAN789</span><span>↗</span></div>
-            <div class="credit-role">H5000M 核心控制</div>
-            <div class="credit-desc">开发硬件级智能温控风扇插件 <code>luci-app-h5000m-fancontrol</code>。</div>
+            <div class="credit-role">温控与网络模式插件</div>
+            <div class="credit-desc">风扇温控插件与网络模式切换插件生态。</div>
           </a>
           <a href="https://github.com/FUjr/QModem" target="_blank" rel="noopener noreferrer" class="credit-card glass-card glass-card-interactive">
             <div class="credit-name"><span>FUjr</span><span>↗</span></div>
             <div class="credit-role">QModem 模组生态</div>
-            <div class="credit-desc">卓越的蜂窝模组驱动架构、Next 现代界面及短信中继生态。</div>
+            <div class="credit-desc">蜂窝模组驱动架构、Next 现代界面与短信转发生态。</div>
           </a>
           <a href="https://github.com/LianXia233" target="_blank" rel="noopener noreferrer" class="credit-card glass-card glass-card-interactive">
             <div class="credit-name"><span>LianXia233</span><span>↗</span></div>
-            <div class="credit-role">生态整合与维护</div>
-            <div class="credit-desc">维护本 CI 生态、网络模式秒切插件及 AP3000M 射频校准注入方案。</div>
+            <div class="credit-role">Modem Pro 与仓库维护</div>
+            <div class="credit-desc">Modem Pro 统一方案、在线升级插件与 CI 流水线维护。</div>
           </a>
         </div>
       </div>
@@ -530,19 +598,19 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container">
-      <div class="footer-bottom" style="border-top:none; padding-top:0;">
-        <div>
-          Designed &amp; Powered by <a href="https://github.com/LianXia233" target="_blank" rel="noopener noreferrer" style="font-weight:700; color:var(--primary);">LianXia233</a> ·
-          <a href="https://github.com/LianXia233/H5000M-CI-Qmodem/releases" target="_blank" rel="noopener noreferrer">All Releases</a> ·
-          <a href="https://github.com/LianXia233/H5000M-CI-Qmodem/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> ·
-          <a href="https://github.com/LianXia233/H5000M-CI-Qmodem/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
-        </div>
-        <div><a href="#" style="color:var(--primary); font-weight:700;">返回顶部 ↑</a></div>
+    <div class="container footer-inner">
+      <div>Designed &amp; Powered by <a href="https://github.com/LianXia233" target="_blank" rel="noopener noreferrer" style="color: var(--primary-text); font-weight: 700;">LianXia233</a> · MIT License</div>
+      <div class="footer-links">
+        <a href="https://github.com/LianXia233/H5000M-CI-Qmodem/releases" target="_blank" rel="noopener noreferrer">All Releases</a>
+        <a href="https://github.com/LianXia233/H5000M-CI-Qmodem/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+        <a href="https://github.com/LianXia233/H5000M-CI-Qmodem/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
       </div>
     </div>
   </footer>
 
+  <button class="btn btn-secondary btn-icon back-to-top-btn" id="backToTopBtn" type="button" title="返回顶部" aria-label="返回顶部">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+  </button>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="assets/app.js"></script>
 </body>

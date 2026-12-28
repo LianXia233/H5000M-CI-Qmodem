@@ -1,5 +1,14 @@
 # 更新日志
 
+## [2026-12-28] 在线固件门户视觉升级、移动端适配与内容校准
+
+- 重构 `index.html`、`assets/styles.css` 与 `assets/app.js`：统一浅色毛玻璃设计体系、双栏首屏与选型速览、吸顶导航、阅读进度条、章节高亮、返回顶部与键盘可达性（`aria-pressed`、焦点态、ESC 关闭面板）。
+- 壁纸资源完整保留：`window.WALLPAPERS` 两张原远程壁纸 URL 不变，仓库内置的 `assets/wallpaper.jpg` 原始字节未改动并作为「本地典藏壁纸」第三个选项接入面板；支持三档白底预设与模糊度/不透明度滑块实时同步、`localStorage` 偏好持久化与纯享壁纸模式（ESC 退出）。
+- 下载中心增强：完整解析云端 Release（兼容 v2.7 `<架构>-<YY.MM.DD>` 与旧版 `YYYYMMDD` 命名），新增硬件卡跳转筛选、排序、搜索清空与一键重置、ACG2 / GHProxy / GitHub 直连三档下载源切换、复制文件名/直链/SHA256 与 X86 其余 5 种镜像折叠展开；加入会话缓存与刷新失败保留机制。
+- 页面文案按仓库现状校准：三方案对比对齐 README 中 QModem Next / 经典 QModem / Modem Pro 差异；内置工具更正为 EasyTier 与 HomeProxy，多线热备更正为 `luci-app-h5000m-netmode`（基于路由 metric 的四模式主备切换），并明确 Modem Pro 不提供 X86 版本。
+- 移动端适配 820 / 390 / 360px：加入长文本折行与窄屏防溢出保护、移动端固定定位壁纸面板；修复点击壁纸按钮内部图标不收起面板的问题。新增 `.nojekyll` 跳过 Jekyll 直接静态发布，`.gitattributes` 强制 HTML/CSS/JS 使用 LF 行尾。
+- 同步更新 `README.md` 在线固件门户说明；已通过桌面与移动端 Playwright 交互回归及推送前脱敏检查。
+
 ## [2026-12-28] 修复 modem-pro 两个变体固件编译失败并消除 AirPi 工具链源码编译与静默丢包
 
 ### 根因（今日 `MTK-AUTO` run 52197396112）

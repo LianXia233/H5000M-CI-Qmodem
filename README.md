@@ -309,8 +309,11 @@ H5000M-CI-Qmodem/
 
 仓库根目录自带 `index.html` 与 `assets/` 并托管于 GitHub Pages：**<https://lianxia233.github.io/H5000M-CI-Qmodem/>**。
 
-- 门户在浏览器端请求 GitHub Releases API（单次拉取最近 100 个 Release），按机型（H5000M / AP3000M / X86）和模组方案自动归类、支持关键词搜索与加速镜像切换。
-- 卡片「下载主固件」自动定位各 Release 的主文件：MTK 为 `*-sysupgrade.bin`，X86 为 `*-combined-efi.img.gz`，其余 X86 镜像收纳在「其余格式」中。当前解析器同时兼容新版 `<架构>-<YY.MM.DD>` 命名与历史 `YYYYMMDD` 命名。
+- 视觉与响应式：浅色毛玻璃卡片、双栏首屏与选型速览、吸顶导航、阅读进度条、章节高亮与平滑返回顶部；适配桌面（1440px+）、平板（820px）与手机（390px / 360px）宽度，仓库根目录带 `.nojekyll` 直接静态分发。
+- 壁纸与外观：原有两张远程壁纸 URL（`window.WALLPAPERS`）原样保留，仓库内置 `assets/wallpaper.jpg` 字节不改动并作为「本地典藏壁纸」第三个缩略选项接入选项面板。支持三档白底预设（切换时同步模糊度/不透明度滑块）、自定义滑块持久化记忆与纯享壁纸模式（ESC 退出）。
+- 下载与筛选：浏览器端请求 GitHub Releases API（单次拉取最近 100 个 Release，带会话缓存与刷新失败保留），按机型（H5000M / AP3000M / X86）与方案（QModem Next / 经典 QModem / Modem Pro）筛选、硬件卡一键跳转筛选、关键词搜索与排序。支持 ACG2（`gh.acg2.mom`）/ GHProxy / GitHub 直连三档下载源切换，以及复制文件名、主固件直链与 SHA256 校验值。
+- 主固件规则：MTK 为 `*-sysupgrade.bin`，X86 为 `*-combined-efi.img.gz`（其余 5 种 UEFI/Legacy/VMDK/ISO 镜像收纳在「其余格式」折叠区）；解析器同时兼容 `<架构>-<YY.MM.DD>`（含分支段）与历史 `YYYYMMDD` 命名。
+- 维护约束：HTML / CSS / JS 强制 LF 行尾、无 UTF-8 BOM（已在 `.gitattributes` 声明）；修改页面时不得替换 `window.WALLPAPERS` 两张原远程 URL 或改动 `assets/wallpaper.jpg` 原始文件，提交前需确认窄屏无横向溢出。
 
 ---
 
