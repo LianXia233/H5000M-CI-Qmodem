@@ -215,6 +215,78 @@ if [[ "${WRT_CONFIG:-}" == *modem-pro ]]; then
 		# 清掉可能混入的 Rust 构建产物（体积大且会污染 feed 索引）
 		find "$MODEM_PRO_FEED/modem-pro" -name target -type d -prune -exec rm -rf {} + 2>/dev/null
 
+		# ===== modem-pro 宿主 Rust 直编环境隔离（2026-12-28 修复）=====
+		# immortalwrt/packages 提交 3a9f8b5d 删除 lang/rust 后，宿主 Rust 工具链由主源码
+		# tools/rust 提供并安装到 staging_dir/host/bin（仅含宿主 std，目标 std 由 libstd-rust
+		# 单独构建到独立 sysroot）。顶层 Makefile 把 staging_dir/host/bin 放在 PATH 最前，
+		# 包编译目标又 export PATH=$(TARGET_PATH_PKG)，导致上游 MODEM_PRO_HOST_RUST=1 分支
+		# 的裸 `cargo build` 命中 staging_dir/host/bin/cargo（rustc 找不到 aarch64 musl
+		# 的 core，报 error[E0463]）；且 rustup 工具链自带的 rust-lld 不在 ~/.cargo/bin，
+		# 裸写 LINKER=rust-lld 也会解析失败。
+		# 这里把 MODEMD/Compile 改为：显式用 rustup which 解析出 cargo/rustc 真实二进制、
+		# 从该 rustc 的 sysroot 定位 rust-lld 绝对路径、用 $(TARGET_CC_NOCACHE) 编译 ring 的
+		# C 源码（自包含 musl + rust-lld 静态链接），彻底绕开 PATH 污染。
+		python3 - "$MODEM_PRO_FEED/modem-pro/Makefile" <<'PY'
+import io
+import re
+import sys
+
+path = sys.argv[1]
+src = io.open(path, encoding='utf-8').read()
+
+if 'MODEM_PRO_RUSTUP_HOOK' in src:
+    print('modem-pro: MODEM_PRO_RUSTUP_HOOK 已注入，跳过')
+    sys.exit(0)
+
+anchor = 'else ifeq ($(MODEM_PRO_HOST_RUST),1)'
+start = src.find(anchor)
+if start < 0:
+    sys.exit('ERROR: modem-pro Makefile 缺少 MODEM_PRO_HOST_RUST=1 分支，上游结构已变更')
+end = src.find('\nelse\n', start + len(anchor))
+if end < 0:
+    sys.exit('ERROR: modem-pro Makefile 未找到 MODEM_PRO_HOST_RUST=1 分支的结束 else')
+
+new_block = r'''  # MODEM_PRO_RUSTUP_HOOK（CI 注入：显式绑定 rustup 工具链，隔离 staging_dir/host/bin）
+  define MODEMD/Compile
+	+set -eu; \
+		RUSTUP_BIN="$${MODEM_PRO_RUSTUP:-$$(command -v rustup || true)}"; \
+		[ -n "$$RUSTUP_BIN" ] || RUSTUP_BIN="$$HOME/.cargo/bin/rustup"; \
+		[ -x "$$RUSTUP_BIN" ] || { echo "ERROR: modem-pro: 找不到 rustup ($$RUSTUP_BIN)" >&2; exit 1; }; \
+		CARGO_BIN="$$("$$RUSTUP_BIN" which cargo)"; \
+		RUSTC_BIN="$$("$$RUSTUP_BIN" which rustc)"; \
+		LDSYSROOT="$$("$$RUSTC_BIN" --print sysroot)"; \
+		RUST_LLD="$$(find "$$LDSYSROOT/lib/rustlib" -path '*/bin/rust-lld' -type f | head -n 1)"; \
+		{ [ -x "$$CARGO_BIN" ] && [ -x "$$RUSTC_BIN" ] && [ -x "$$RUST_LLD" ]; } || { \
+			echo "ERROR: modem-pro: rustup 工具链解析失败 cargo=$$CARGO_BIN rustc=$$RUSTC_BIN rust-lld=$$RUST_LLD" >&2; exit 1; \
+		}; \
+		echo "==> modem-pro: 使用 rustup 工具链 cargo=$$CARGO_BIN rustc=$$RUSTC_BIN lld=$$RUST_LLD cc=$(TARGET_CC_NOCACHE)"; \
+		cd $(PKG_BUILD_DIR)/rust && \
+			CARGO_HOME="$${CARGO_HOME:-$$HOME/.cargo}" \
+			RUSTC="$$RUSTC_BIN" \
+			CC_aarch64_unknown_linux_musl="$(TARGET_CC_NOCACHE)" \
+			AR_aarch64_unknown_linux_musl="$(firstword $(TARGET_AR))" \
+			CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$$RUST_LLD" \
+			MODEMD_VERSION="$(PKG_VERSION)-$(PKG_RELEASE)" \
+			"$$CARGO_BIN" build --release --locked \
+				--target $(MODEM_PRO_RUST_TARGET) \
+				--target-dir $(MODEM_PRO_CARGO_TARGET_DIR) && \
+			$(INSTALL_DIR) $(PKG_INSTALL_DIR)/bin && \
+			$(INSTALL_BIN) $(MODEM_PRO_CARGO_TARGET_DIR)/$(MODEM_PRO_RUST_TARGET)/release/modemd $(PKG_INSTALL_DIR)/bin/modemd
+  endef'''
+
+patched_region, n = re.subn(
+    r'(?ms)^[ \t]*define MODEMD/Compile\b.*?^[ \t]*endef[ \t]*$',
+    lambda _m: new_block,
+    src[start:end],
+)
+if n != 1:
+    sys.exit('ERROR: modem-pro Makefile 的 MODEMD/Compile 匹配数量为 %d（期望 1），上游结构已变更' % n)
+
+patched = src[:start] + patched_region + src[end:]
+io.open(path, 'w', encoding='utf-8', newline='\n').write(patched)
+print('modem-pro: 已注入 MODEM_PRO_RUSTUP_HOOK（显式 rustup cargo/rustc + rust-lld 绝对路径）')
+PY
+
 		MODEM_PRO_FEEDS_CONF="../feeds.conf"
 		if [ ! -f "$MODEM_PRO_FEEDS_CONF" ]; then
 			MODEM_PRO_FEEDS_CONF="../feeds.conf.default"
@@ -278,6 +350,46 @@ UPDATE_PACKAGE "luci-app-h5000m-fancontrol" "FAN789/luci-app-h5000m-fancontrol" 
 # H5000M 与 X86 用不到，也不具备对应硬件依赖，无需拉取（省一次克隆与包扫描）
 if [[ "${WRT_CONFIG:-}" == *AP3000M* ]]; then
 	UPDATE_PACKAGE "luci-app-airpi-fancontrol" "LianXia233/luci-app-airpi3000m-fancontrol" "main" "all"
+
+	# lang/rust 已从 immortalwrt/packages 移除：上游包 Makefile 在未注入 AIRPI_PREBUILT
+	# 前会 include 已不存在的 rust-package.mk，导致 make 解析包失败——包在扫描阶段被静默
+	# 丢弃（不进 defconfig、不进固件插件列表），make download 也跳过它。这里仅在
+	# rust-package.mk 不存在时跳过该 include 与 rust/host 依赖声明；正常预编译路径随后
+	# 由 inject_airpi_prebuilt.py 注入 AIRPI_PREBUILT:=1，走预编译二进制分支。
+	python3 - "./luci-app-airpi-fancontrol/Makefile" <<'PY'
+import io
+import sys
+
+path = sys.argv[1]
+src = io.open(path, encoding='utf-8').read()
+
+GUARD = '$(wildcard $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk)'
+if GUARD in src:
+    print('airpi-fancontrol: rust-package.mk 缺失守卫已存在，跳过')
+    sys.exit(0)
+
+old_dep = 'ifneq ($(AIRPI_PREBUILT),1)\n  PKG_BUILD_DEPENDS:=rust/host\nendif'
+new_dep = ('ifneq ($(AIRPI_PREBUILT),1)\n'
+           'ifneq (%s,)\n'
+           '  PKG_BUILD_DEPENDS:=rust/host\n'
+           'endif\n'
+           'endif' % GUARD)
+old_inc = ('ifneq ($(AIRPI_PREBUILT),1)\n'
+           '  include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk\n'
+           'endif')
+new_inc = ('ifneq ($(AIRPI_PREBUILT),1)\n'
+           'ifneq (%s,)\n'
+           '  include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk\n'
+           'endif\n'
+           'endif' % GUARD)
+
+if src.count(old_dep) != 1 or src.count(old_inc) != 1:
+    sys.exit('ERROR: luci-app-airpi-fancontrol Makefile 的 rust 引用结构已变更，需人工复核')
+
+patched = src.replace(old_dep, new_dep, 1).replace(old_inc, new_inc, 1)
+io.open(path, 'w', encoding='utf-8', newline='\n').write(patched)
+print('airpi-fancontrol: 已为 rust-package.mk / rust/host 添加文件存在守卫')
+PY
 fi
 UPDATE_PACKAGE "luci-app-mt5700m" "LianXia233/luci-app-mt5700m" "main"
 UPDATE_PACKAGE "luci-app-h5000m-netmode" "LianXia233/luci-app-h5000m-netmode" "main"

@@ -167,18 +167,25 @@ cat "$WRT_CONFIG_FILE" Config/GENERAL.txt "$VARIANT_FILE" >> .config
 
 - **彻底跳过** `FUjr/QModem` 与 `luci-app-qmodem-generic` 的克隆和 feed 注册，防止 feed 内 `qmodem-generic` 等依赖项反向拉起 `qmodem` 核心包。
 - `UPDATE_PACKAGE "modem-pro-unified" "LianXia233/modem-pro-unified" "main"` 拉取统一后端，随后把其规范整理成单包目录 `../modem-pro-feed/modem-pro/`（只复制包构建必要文件并清理 `target` 目录），注册为本地 feed 并安装到 `package/feeds/modem_pro/`。
+- 复制到 feed 子目录后、`scripts/feeds` 注册前，`Packages.sh` 用内联 Python 把上游 Makefile 中 `MODEM_PRO_HOST_RUST=1` 分支的 `MODEMD/Compile` 替换为带 `MODEM_PRO_RUSTUP_HOOK` 标记的实现（带替换次数断言与幂等检查），显式绑定 rustup 工具链编译 `modemd`（详见第 6 节）。
 - `MODEM-PRO.txt` 显式把所有 QModem 相关包置 `n`，`Settings.sh` 还会执行 `.config` 包定义存在性防御检查。
+
+### AP3000M 风扇包守卫
+
+`luci-app-airpi-fancontrol` 的上游 Makefile 在未注入 `AIRPI_PREBUILT` 时会 `include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk`。自 `immortalwrt/packages` 移除 `lang/rust` 后，该文件不存在会让 GNU make 在 `DUMP=1` 元数据扫描阶段解析失败，导致 `luci-app-airpi-fancontrol` 被静默丢弃（不进 `defconfig`、不进 `make download`、不进固件插件列表）。`Packages.sh` 仅在 `$(wildcard $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk)` 非空时才保留 `PKG_BUILD_DEPENDS:=rust/host` 与该 `include`；随后 `Prebuild AirPi Rust Binary` 通过 `Scripts/inject_airpi_prebuilt.py` 注入 `AIRPI_PREBUILT:=1` 使其直接走预编译二进制安装分支。
 
 ---
 
 ## 6. Rust 后端预编译方案
 
-本仓库在三条路径上使用宿主 Rust 官方工具链（`rustup`），绕开 OpenWrt `buildroot` 自带 `rust/host` 从源码编译 rustc/LLVM 的重负载：
+本仓库在三条路径上使用宿主 Rust 官方工具链（`rustup`），绕开 OpenWrt `buildroot` 自带 Rust 工具链从源码编译 rustc/LLVM 的重负载。
+
+> **2026-12 上游 Rust 布局变更（本次 `*-modem-pro` 编译失败根因）**：`immortalwrt/packages` 提交 `3a9f8b5d`（`rust: remove the Rust toolchain`，2026-12-20 16:16 UTC 批次提交，在 12-21 11:28 成功构建与 12-28 定时构建之间生效）删除了 `lang/rust`，宿主 Rust 工具链改由主源码 `tools/rust` 提供并安装到 `staging_dir/host/bin`。该副本只打包宿主 `std`（目标 `std` 由独立的 `libstd-rust` 包构建到专用 sysroot），而主源码顶层 `Makefile` 会执行 `export PATH:=$(TOPDIR)/staging_dir/host/bin:$(PATH)`，包编译目标又导出 `PATH=$(TARGET_PATH_PKG)`，使裸 `cargo` 优先命中 `staging_dir/host/bin/cargo` 并报 `error[E0463]: can't find crate for core`。同时 `tools/Makefile` 在 `CONFIG_USE_RUST_TOOLCHAIN=y` 时把 `rust` 纳入 `tools-y`，导致旧的 `make toolchain/install` 连带源码编译 `tools/rust`（本次在 AP3000M 上耗时约 1 小时 40 分钟）。
 
 | 预编译目标 | 触发条件 | 交叉链接方案 | 产物与回退策略 |
 | :--- | :--- | :--- | :--- |
-| `luci-app-airpi-fancontrol` 的 `airpi-fanctl`（AP3000M 风扇守护进程） | `WRT_CONFIG` 包含 `AP3000M` 且非 `TEST` | Runner rustup 配合源码树已构建好的 `aarch64` musl 交叉链接器 | 通过 `AIRPI_PREBUILT=1` / `AIRPI_PREBUILT_BIN` 传给包 Makefile；**预编译失败自动回退源码构建**，不阻塞固件产出 |
-| `modemd`（Modem Pro 核心守护进程） | `WRT_CONFIG` 包含 `modem-pro` 且非 `TEST` | `MODEM_PRO_HOST_RUST=1` 宿主 rustup 直编 | 预置 `.config` 符号 `CONFIG_MODEM_PRO_HOST_RUST=y` 并清理 feeds 依赖对 `rust/host` 的误绑定；产物需满足体积与二进制检查 |
+| `luci-app-airpi-fancontrol` 的 `airpi-fanctl`（AP3000M 风扇守护进程） | `WRT_CONFIG` 包含 `AP3000M` 且非 `TEST` | **零依赖纯 Rust**：Runner rustup 的 `aarch64-unknown-linux-musl` target + 从 `rustc --print sysroot` 定位的 `rust-lld` 绝对路径自包含静态链接；**不再执行 `make toolchain/install`**，并显式指定配套 `RUSTC` | 通过 `AIRPI_PREBUILT=1` / `AIRPI_PREBUILT_BIN` 传给包 Makefile；包内 `rust-package.mk` 已加存在守卫。预编译失败仍保留子 shell 回退清理与撤销注入兜底，但上游 feed 移除 `lang/rust` 后源码回退不可用（日志会明确告警） |
+| `modemd`（Modem Pro 核心守护进程） | `WRT_CONFIG` 包含 `modem-pro` 且非 `TEST` | `MODEM_PRO_HOST_RUST=1` + `MODEM_PRO_RUSTUP_HOOK`：`MODEM_PRO_RUSTUP`（或 PATH/`~/.cargo/bin/rustup`）经 `rustup which cargo` / `rustup which rustc` 取真实二进制（显式传 `RUSTC` 配对），从 sysroot 取 `rust-lld` 绝对路径作为链接器（自包含 musl 静态链接）；`ring` 的 C 代码用 `CC_aarch64_unknown_linux_musl=$(TARGET_CC_NOCACHE)`、`AR_aarch64_unknown_linux_musl=$(firstword $(TARGET_AR))` 编译 | 编译前 `Setup Host Rust Toolchain (Modem-Pro)` 步骤用解析出的 rustc + `rust-lld` 编译临时 `fn main(){}` 并断言 `ARM aarch64` 静态 ELF，秒级 fail-fast；包内编译后安装到 `$(PKG_INSTALL_DIR)/bin/modemd` 并进入固件打包 |
 | `luci-app-online-upgrade`（OTA 后端） | 所有非 `TEST` 构建 | Runner rustup stable + `aarch64-unknown-linux-musl` / `x86_64-unknown-linux-musl` target；**C 编译与最终链接使用 OpenWrt 工具链中的交叉 gcc**（处理 `ring` 的 C/汇编部分） | 显式按 `.config` 的 `CONFIG_TARGET_ARCH_PACKAGES` 选择三元组（aarch64 加 `-C target-cpu=cortex-a53`），输出静态 musl ELF 到包内 `root/usr/bin/online-upgrade`（`opt-level=z` / `lto` / `strip`） |
 
 ---

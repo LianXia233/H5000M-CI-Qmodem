@@ -71,11 +71,11 @@
 | 默认源码（定时） | `immortalwrt/master` | `immortalwrt/master` | `VIKINGYFY/owrt` |
 | 包源隔离 | 克隆 [`FUjr/QModem`](https://github.com/FUjr/QModem) 并注册本地 feed | 同左 | **完全跳过** QModem 克隆与 feed 注册；改从 [`LianXia233/modem-pro-unified`](https://github.com/LianXia233/modem-pro-unified) 生成独立 feed |
 
-- **Modem Pro 的 Rust 直编加速**：构建环境变量注入 `MODEM_PRO_HOST_RUST=1` / `CONFIG_MODEM_PRO_HOST_RUST=y`，由 Runner 宿主 rustup 直接编译 `modemd`，避免 OpenWrt 从源码构建整套 `rust/host` 工具链（节省 1.5～3 小时量级的工具链开销）。`MODEM-PRO.txt` 同时将 `qmodem`、`luci-app-qmodem*`、`sms-tool*`、`ubus-at-daemon`、`sms-forwarder-next` 等全部显式设为 `n` 并追加配置自检。
+- **Modem Pro 的 Rust 直编加速**：构建环境变量注入 `MODEM_PRO_HOST_RUST=1` / `CONFIG_MODEM_PRO_HOST_RUST=y`，由 Runner 宿主 rustup 直接编译 `modemd`，避免 OpenWrt 从源码构建整套 Rust 工具链（节省 1.5～3 小时量级的工具链开销）。`Scripts/Packages.sh` 同时向包 Makefile 注入 `MODEM_PRO_RUSTUP_HOOK`：用 `rustup which` 显式解析配套的真实 `cargo`/`rustc`、从 rustc sysroot 定位 `rust-lld` 绝对路径、用 `$(TARGET_CC_NOCACHE)` 编译 `ring` C 代码，从而隔离 `staging_dir/host/bin` 中 buildroot 自带 Rust（仅含宿主 std）对裸 `cargo` 的劫持；编译前还有秒级 `rust-lld` 交叉冒烟自检。`MODEM-PRO.txt` 同时将 `qmodem`、`luci-app-qmodem*`、`sms-tool*`、`ubus-at-daemon`、`sms-forwarder-next` 等全部显式设为 `n` 并追加配置自检。
 - **通用核心配置**：`Config/GENERAL.txt` 默认带入 HomeProxy、网络模式热备（`luci-app-h5000m-netmode`）、EasyTier、迷你磁盘管理、Samba4、自动重启、TTYD 与 `luci-app-online-upgrade`，并显式关闭原生的 `luci-app-attendedsysupgrade`。
 - **风扇散热配套**：
   - **H5000M**：`Config/H5000M-*.txt` 启用 `luci-app-h5000m-fancontrol` 双温感风扇调速，搭配 `kmod-cryptodev`、`kmod-tls` 硬件加速模块。
-  - **AP3000M**：三个变体均启用 `luci-app-airpi-fancontrol`；CI 用 Runner rustup 预编译 Rust 守护进程 `airpi-fanctl` 跳过源码构建 `rust/host`，预编译失败时自动回退常规源码编译，不影响固件产出。
+  - **AP3000M**：三个变体均启用 `luci-app-airpi-fancontrol`；CI 用 Runner rustup 官方 musl target + `rust-lld` 自包含静态预编译零依赖 Rust 守护进程 `airpi-fanctl`（不再调用会连带编译 `tools/rust` 的 `make toolchain/install`），`Packages.sh` 为包内已不存在的 `rust-package.mk` / `rust/host` 引用添加文件存在守卫，防止 `lang/rust` 从上游 feed 移除后包被扫描阶段静默丢弃；若预编译异常仍保留回退清理逻辑（注意上游 feed 已移除 `lang/rust` 时源码回退不可用，需看预编译报错）。
 
 ---
 
@@ -229,9 +229,9 @@ sha256sum H5000M-qmodem-next-aarch64-26.12.21-sysupgrade.bin
 1. **Runner 环境**：`ubuntu-26.04`。上游 ImmortalWrt 的 `init_build_environment.sh` 包列表仅识别 `noble`（Ubuntu 24.04），仓库用 `.github/scripts/patch-init-env.py` 兼容适配；同时预装宿主 Rust `rustup` 与基础构建依赖。
 2. **加速下载与工具链**：源码包下载走 `.github/actions/fluxdown-download`（FluxDown CLI 多线程加速）；通过 `select-apt-mirror.sh` 优选 APT 镜像，`setup-build-env.sh` 完成依赖准备。
 3. **多级缓存**：使用 `actions/cache/restore@v6` + `save@v6` 分别缓存工具链/`ccache`（key 绑定目标平台+源码+分支，支持前缀回退）与 `dl` 下载目录（按源码+分支共享，多机型共用）。失败任务也会保存缓存，避免「超时 → 无缓存 → 再超时」死循环。
-4. **包与 Feeds 准备**：`Packages-OnlineUpgrade.sh` 将在线升级包克隆整理进 `package/`；`Packages.sh` 拉取主题（Vantage/Aurora/Argon 等）与插件源，非 Modem Pro 变体将 QModem 注册为本地 `src-link` feed 并做 APK 版本号合法化清洗，Modem Pro 则注册独立 feed。
+4. **包与 Feeds 准备**：`Packages-OnlineUpgrade.sh` 将在线升级包克隆整理进 `package/`；`Packages.sh` 拉取主题（Vantage/Aurora/Argon 等）与插件源，非 Modem Pro 变体将 QModem 注册为本地 `src-link` feed 并做 APK 版本号合法化清洗，Modem Pro 注册独立 feed 并注入 `MODEM_PRO_RUSTUP_HOOK`（隔离 `staging_dir/host/bin` 的 `cargo`），AP3000M 风扇包注入 `rust-package.mk` 缺失守卫。
 5. **配置合并与断言**：机型 `.txt` + `GENERAL.txt` + 方案 `.txt` 合并 → `Settings.sh`（无线、主题种子、NTP、OTA 预设与版本标记）→ `make defconfig` → `check_defconfig.py` 逐符号核对 `.config.requested`，防止关键包被 Kconfig 静默丢弃；同时校验目标设备符号与固件版本标记 `VERSION == WRT_DATE_DOT`。
-6. **预编译与正式编译**：AP3000M 风扇 Rust 预编译、Modem Pro `modemd` 宿主直编、`online-upgrade` 官方 Rust SDK 交叉编译（链接器取 OpenWrt 交叉工具链，`opt-level=z`/`lto`/`strip`），随后执行 OpenWrt `make -j` 编译。
+6. **预编译与正式编译**：AP3000M 风扇用 rustup `rust-lld` 预编译、Modem Pro 先做 `rust-lld` 冒烟自检再在包内以绑定的 rustup `cargo`/`rustc`/`rust-lld` 直编 `modemd`、`online-upgrade` 官方 Rust SDK 交叉编译（链接器取 OpenWrt 交叉工具链，`opt-level=z`/`lto`/`strip`），随后执行 OpenWrt `make -j` 编译。
 7. **发布**：`package-firmware.sh` 筛选白名单镜像并改写标准文件名，计算 SHA256 表注入 `WRT_SHA256_TABLE`，由 `softprops/action-gh-release@v3`（Node 24 原生）上传资产并写入 Release 正文。
 
 </details>

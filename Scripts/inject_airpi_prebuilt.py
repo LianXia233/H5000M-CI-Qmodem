@@ -3,7 +3,8 @@
 """给 luci-app-airpi-fancontrol 的 Makefile 注入 AIRPI_PREBUILT 标记。
 
 注入后包 Makefile 会走预编译分支，直接用现成的 airpi-fanctl 二进制，
-不再触发 rust/host（rustc + cargo + LLVM）的源码构建。
+不再触发包内 Rust 源码构建（历史上的 rust/host 源码编译，或已移除 lang/rust
+后的 Build/Compile/Cargo 回退）。
 
 上游参考：LianXia233/luci-app-airpi3000m-fancontrol 的 .github/workflows/build.yml
 """
@@ -28,7 +29,7 @@ def main():
         print('错误：未找到锚点 %r' % ANCHOR, file=sys.stderr)
         return 1
 
-    with open(path, 'w', encoding='utf-8') as fh:
+    with open(path, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(src.replace(ANCHOR, INJECT, 1))
 
     print('已注入 AIRPI_PREBUILT -> %s' % path)

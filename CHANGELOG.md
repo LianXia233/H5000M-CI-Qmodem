@@ -1,5 +1,27 @@
 # 更新日志
 
+## [2026-12-28] 修复 modem-pro 两个变体固件编译失败并消除 AirPi 工具链源码编译与静默丢包
+
+### 根因（今日 `MTK-AUTO` run 52197396112）
+
+- `immortalwrt/packages` 提交 `3a9f8b5d`（`rust: remove the Rust toolchain`，committer 时间 2026-12-20 16:16 UTC，在 12-21 成功构建 `50721442014` 之后、今日定时构建之前进入实际拉取的 `packages` master）删除了 `feeds/packages/lang/rust`（`rust/host`、`rust-package.mk`）。宿主 Rust 工具链改由主源码 `tools/rust` 提供（安装 `rustc`/`cargo` 到 `staging_dir/host/bin`，仅含宿主 std；目标 std 由 `libstd-rust` 单独构建）。
+- 主源码顶层 `Makefile` 把 `staging_dir/host/bin` 放到 `PATH` 最前（`include/package.mk` 对包目标 `export PATH=$(TARGET_PATH_PKG)`），导致上游 `MODEM_PRO_HOST_RUST=1` 分支 `MODEMD/Compile` 里的裸 `cargo build` 命中 `staging_dir/host/bin/cargo`（rustc 在其 sysroot 中找不到 `aarch64-unknown-linux-musl` 的 `core`），报 `error[E0463]: can't find crate for core`（Exit 101），`H5000M-modem-pro` 与 `AP3000M-modem-pro` 均在 `Compile Firmware` 失败。其余 4 个 qmodem 变体不使用 modem-pro 包故正常。
+- 同因的两个附带问题：
+  - `Prebuild AirPi Rust Binary` 原先先执行 `make toolchain/install`，由于 `tools/Makefile` 把 `rust` 纳入 `CONFIG_USE_RUST_TOOLCHAIN=y` 的默认工具集，连带从源码编译 `tools/rust`（本次在 AP3000M-modem-pro 上从 01:12 跑到 02:51，浪费约 1 小时 40 分钟）。
+  - `luci-app-airpi-fancontrol` Makefile 在注入 `AIRPI_PREBUILT` 前无条件 `include` 已不存在的 `rust-package.mk`，使 `make` 元数据扫描解析失败，包被静默丢弃（今日 `make download` 列表与固件插件列表中均无 `airpi`）。
+
+### 修复与验证
+
+- `Scripts/Packages.sh`：
+  - 为 `modem-pro` feed 的 `Makefile` 注入 `MODEM_PRO_RUSTUP_HOOK`：替换 `MODEM_PRO_HOST_RUST=1` 分支的 `MODEMD/Compile`，通过 `MODEM_PRO_RUSTUP`（由工作流预检步骤写入 `GITHUB_ENV` 的 `command -v rustup` 绝对路径）执行 `rustup which cargo` / `rustup which rustc` 获取配套真实二进制并显式传 `RUSTC`；从 `rustc --print sysroot` 解析 `rust-lld` 绝对路径作为链接器（自包含 musl 静态链接）；用 `CC_aarch64_unknown_linux_musl=$(TARGET_CC_NOCACHE)` 与 `AR_aarch64_unknown_linux_musl=$(firstword $(TARGET_AR))` 编译 `ring` 的 C 代码。带幂等检查与 `define MODEMD/Compile ... endef` 唯一匹配断言，写文件强制 LF。
+  - 为 `luci-app-airpi-fancontrol/Makefile` 中的 `PKG_BUILD_DEPENDS:=rust/host` 和 `include .../rust-package.mk` 加 `$(wildcard ...)` 文件存在守卫，保证无 `lang/rust` 时包仍被正常扫描、选中与下载。
+- `.github/workflows/WRT-CORE.yml`：
+  - `Prebuild AirPi Rust Binary (AP3000M)` 移除 `make toolchain/install` 与交叉 gcc 查找，改用 rustup `aarch64-unknown-linux-musl` target + `rust-lld` 绝对路径直接编译零依赖 `airpi-fanctl`；更新注释与回退告警文案以反映 `lang/rust` 已移除的事实（保留子 shell `set +e` 回退清理与撤销注入兜底逻辑）。
+  - `Setup Host Rust Toolchain (Modem-Pro)` 新增预检：解析 `cargo`/`rustc`/`rust-lld` 绝对路径并写入 `MODEM_PRO_RUSTUP` 到 `GITHUB_ENV`，现场编译临时 `fn main(){}` 并断言产出 `ARM aarch64` 静态 ELF（秒级 fail-fast）。
+- `Scripts/inject_airpi_prebuilt.py`：写文件显式 `newline='\n'`，更新过时 docstring。
+- 本地实测验证（均通过）：补丁后的 `MODEMD/Compile` 在 `PATH` 最前放置会报错的假 `staging_dir/host/bin/cargo`/`rustc` 且不含 `rust-lld` 的模拟 buildroot 环境下，成功用 rustup 1.101.0 编译 `ring` 与全部 107 个依赖并产出静态 `ARM aarch64` 无动态段 `modemd` 安装到 `PKG_INSTALL_DIR`；AirPi Makefile 守卫前解析失败、守卫后正常解析且 `DEP` 为空、注入 `AIRPI_PREBUILT:=1` 后走预编译 `INSTALL_BIN` 分支；`airpi-fanctl` 用 rust-lld 3.5 秒交叉编译为静态 aarch64 ELF；`Setup Host Rust Toolchain (Modem-Pro)` 原样运行通过。所有改动的 shell、内嵌 Python、YAML `run` 块均通过 `bash -n` / `ast.parse` 检查。
+- 同步更新 `README.md` 与 `docs/build-system.md`。
+
 ## [2026-12-25] 文档体系重构：README 视觉升级、现状校准与固件门户解析修复
 
 ### 文档与视觉

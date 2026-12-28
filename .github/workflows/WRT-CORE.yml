@@ -364,13 +364,14 @@ jobs:
           make download -j$(nproc)
 
       - name: Prebuild AirPi Rust Binary (AP3000M)
-        # 仅 AP3000M 需要。luci-app-airpi-fancontrol 的守护进程 airpi-fanctl 由 Rust 编写，
-        # 默认路径会让 OpenWrt 从源码构建一整套 rust/host（rustc + cargo + LLVM），约 1.5~3 小时，
-        # 这正是 AP3000M 比同为 filogic 的 H5000M 恒定慢约 2 小时的原因。
-        # 这里照搬上游 LianXia233/luci-app-airpi3000m-fancontrol 的 CI 做法：
-        # 用 runner 自带的 rustup 配合源码树里已构建好的 aarch64 musl 交叉链接器直接 cargo
-        # 交叉编译，再通过 AIRPI_PREBUILT=1 / AIRPI_PREBUILT_BIN 交给包 Makefile，
-        # 从而完全跳过 rust/host 的源码构建。预编译失败会自动回退，不影响固件产出。
+        # 仅 AP3000M 需要。luci-app-airpi-fancontrol 的守护进程 airpi-fanctl 是零依赖纯 Rust
+        # crate，与风扇控制器同理：用 rustup 官方 aarch64-unknown-linux-musl target + 工具链
+        # 自带 rust-lld 自包含静态链接即可，不需要 C 交叉编译器。
+        # 2026-12-28 修复：此前这里先跑 `make toolchain/install`，而 immortalwrt 把宿主 Rust
+        # 工具链迁入 tools/rust 后（lang/rust 已从 immortalwrt/packages 删除），该命令会连带
+        # 从源码编译 tools/rust（约 1.5~2 小时），并在 staging_dir/host/bin 安装只含宿主 std
+        # 的 cargo/rustc。改为不调用 make toolchain/install，直接用 rust-lld 预编译。
+        # 通过 AIRPI_PREBUILT=1 / AIRPI_PREBUILT_BIN 交给包 Makefile；预编译失败走回退清理逻辑。
         if: contains(env.WRT_CONFIG, 'AP3000M') && env.WRT_TEST != 'true'
         run: |
           cd ./wrt/
@@ -380,7 +381,7 @@ jobs:
           PREBUILT_DIR="$(pwd)/airpi-prebuilt"
 
           if [ ! -f "$PKG_DIR/src/Cargo.toml" ]; then
-            echo "::warning::未找到 $PKG_DIR/src/Cargo.toml，跳过预编译（将由源码构建 rust/host）"
+            echo "::warning::未找到 $PKG_DIR/src/Cargo.toml，跳过预编译（包内源码构建依赖 feeds lang/rust，上游已移除，可能无法回退）"
             exit 0
           fi
 
@@ -393,17 +394,6 @@ jobs:
           (
             set -euxo pipefail
 
-            # 确保目标交叉链接器就绪：命中缓存时秒过，冷编译才会真正构建工具链
-            make toolchain/install -j$(nproc)
-
-            # 绝对路径：下面会 cd 进 $PKG_DIR/src，cargo 按当前工作目录解析相对
-            # linker，写相对路径会得到 "linker ... not found"
-            LINKER="$(find "$(pwd)/staging_dir" -type f -name 'aarch64-openwrt-linux-musl-gcc' -perm -111 | head -1)"
-            [ -n "$LINKER" ] || LINKER="$(find "$(pwd)/staging_dir" -type f -name 'aarch64-*linux-musl-gcc' -perm -111 | head -1)"
-            [ -n "$LINKER" ] || { echo "未找到 aarch64 musl 交叉链接器"; exit 1; }
-            LINKER="$(readlink -f "$LINKER")"
-            echo "使用交叉链接器: $LINKER"
-
             # runner 镜像通常自带 rustup，缺失时由脚本安装（FluxDown 下载 rustup-init）
             if ! command -v rustup >/dev/null 2>&1; then
               bash "$GITHUB_WORKSPACE/.github/scripts/install-rustup.sh"
@@ -411,11 +401,21 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
             rustup target add aarch64-unknown-linux-musl
 
-            # 用环境变量指定 linker，避免覆盖 runner 已有的 ~/.cargo/config.toml
-            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$LINKER"
+            # rustup 不会在 ~/.cargo/bin 放置 rust-lld 代理，必须从 rustc 的 sysroot
+            # 解析 rust-lld 绝对路径；同时显式指定配套 RUSTC，避免命中 staging_dir 内 rustc。
+            RUSTC_BIN="$(rustup which rustc)"
+            CARGO_BIN="$(rustup which cargo)"
+            RUSTC_SYSROOT="$("$RUSTC_BIN" --print sysroot)"
+            RUST_LLD="$(find "$RUSTC_SYSROOT/lib/rustlib" -path '*/bin/rust-lld' -type f | head -n 1)"
+            [ -x "$RUST_LLD" ] || { echo "未找到 rust-lld: $RUST_LLD"; exit 1; }
+            echo "使用 rust-lld 链接器: $RUST_LLD"
+
+            # 用环境变量指定 linker 与 RUSTC，避免覆盖 runner 已有的 ~/.cargo/config.toml
+            export RUSTC="$RUSTC_BIN"
+            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$RUST_LLD"
 
             cd "$PKG_DIR/src"
-            cargo build --locked --release --target aarch64-unknown-linux-musl
+            "$CARGO_BIN" build --locked --release --target aarch64-unknown-linux-musl
 
             # 产物自检：cargo 退出 0 但产物缺失同样按失败处理，
             # 绝不能带着空目录进入注入分支
@@ -432,9 +432,9 @@ jobs:
           set -e
 
           if [ "$RC" -eq 0 ]; then
-            echo "airpi-fanctl 预编译完成，本次将跳过 rust/host 构建"
+            echo "airpi-fanctl 预编译完成，本次使用预编译二进制打包"
           else
-            echo "::warning::airpi-fanctl 预编译失败（rc=$RC），回退到源码构建 rust/host（本次编译将额外增加约 1.5~3 小时）"
+            echo "::warning::airpi-fanctl 预编译失败（rc=$RC），尝试回退包内源码构建（注意：immortalwrt/packages 已移除 lang/rust，若 rust-package.mk 不存在回退也会失败，请优先排查上方预编译报错）"
             # 清掉半成品：包 Makefile 未带 AIRPI_PREBUILT 标记时仍会走源码构建，
             # 留着二进制只会占空间并造成状态不一致
             rm -rf "$PREBUILT_DIR"
@@ -564,8 +564,13 @@ jobs:
       - name: Setup Host Rust Toolchain (Modem-Pro)
         # modem-pro 的 Rust 守护进程 modemd 由宿主 rustup 直编（MODEM_PRO_HOST_RUST=1）：
         # 需要宿主 rustc + 官方 aarch64-unknown-linux-musl target，链接交给工具链自带的
-        # rust-lld（自包含静态 musl，无运行时 libc 依赖）。此步独立于 airpi 预编译步骤，
-        # 保证工具链无论如何都就绪，并把 cargo 目录写入 PATH 供后续编译步骤使用。
+        # rust-lld（自包含静态 musl，无运行时 libc 依赖）。
+        # 2026-12-28 起：包 Makefile 的 MODEMD/Compile 由 Scripts/Packages.sh 注入
+        # MODEM_PRO_RUSTUP_HOOK，通过 MODEM_PRO_RUSTUP 指定的 rustup 用 `rustup which`
+        # 解析真实 cargo/rustc 并从 sysroot 定位 rust-lld，不再依赖 PATH 中的裸 cargo
+        # （避免命中 buildroot staging_dir/host/bin/cargo 的无 musl target std 副本）。
+        # 此处先做几秒的交叉编译冒烟（含目标 std + rust-lld 静态链接自检），在数小时的
+        # 固件编译开始前暴露工具链问题。
         if: contains(env.WRT_CONFIG, 'modem-pro') && env.WRT_TEST != 'true'
         run: |
           if ! command -v rustup >/dev/null 2>&1; then
@@ -574,8 +579,31 @@ jobs:
           export PATH="$HOME/.cargo/bin:$PATH"
           rustup target add aarch64-unknown-linux-musl
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          cargo --version
+
+          RUSTUP_BIN="$(command -v rustup)"
+          CARGO_BIN="$("$RUSTUP_BIN" which cargo)"
+          RUSTC_BIN="$("$RUSTUP_BIN" which rustc)"
+          RUSTC_SYSROOT="$("$RUSTC_BIN" --print sysroot)"
+          RUST_LLD="$(find "$RUSTC_SYSROOT/lib/rustlib" -path '*/bin/rust-lld' -type f | head -n 1)"
+          [ -x "$CARGO_BIN" ] && [ -x "$RUSTC_BIN" ] && [ -x "$RUST_LLD" ] || {
+            echo "::error::rustup 工具链二进制解析失败: cargo=$CARGO_BIN rustc=$RUSTC_BIN lld=$RUST_LLD"
+            exit 1
+          }
+          echo "MODEM_PRO_RUSTUP=$RUSTUP_BIN" >> "$GITHUB_ENV"
+          echo "cargo: $("$CARGO_BIN" --version) ($CARGO_BIN)"
+          echo "rustc: $("$RUSTC_BIN" --version) ($RUSTC_BIN)"
+          echo "rust-lld: $RUST_LLD"
           rustup target list --installed
+
+          TMP_RUST_SMOKE="$(mktemp -d)"
+          trap 'rm -rf "$TMP_RUST_SMOKE"' EXIT
+          printf 'fn main() {}\n' > "$TMP_RUST_SMOKE/main.rs"
+          "$RUSTC_BIN" --target aarch64-unknown-linux-musl -C linker="$RUST_LLD" \
+            "$TMP_RUST_SMOKE/main.rs" -o "$TMP_RUST_SMOKE/smoke"
+          file "$TMP_RUST_SMOKE/smoke"
+          file "$TMP_RUST_SMOKE/smoke" | grep -q 'ARM aarch64' || { echo "::error::冒烟产物不是 aarch64 ELF"; exit 1; }
+          file "$TMP_RUST_SMOKE/smoke" | grep -q 'statically linked' || { echo "::error::冒烟产物不是静态链接"; exit 1; }
+          echo "modem-pro 宿主 Rust 工具链冒烟自检通过"
 
       - name: Compile Firmware
         if: env.WRT_TEST != 'true'
