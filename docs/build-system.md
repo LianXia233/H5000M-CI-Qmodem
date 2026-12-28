@@ -167,7 +167,7 @@ cat "$WRT_CONFIG_FILE" Config/GENERAL.txt "$VARIANT_FILE" >> .config
 
 - **彻底跳过** `FUjr/QModem` 与 `luci-app-qmodem-generic` 的克隆和 feed 注册，防止 feed 内 `qmodem-generic` 等依赖项反向拉起 `qmodem` 核心包。
 - `UPDATE_PACKAGE "modem-pro-unified" "LianXia233/modem-pro-unified" "main"` 拉取统一后端，随后把其规范整理成单包目录 `../modem-pro-feed/modem-pro/`（只复制包构建必要文件并清理 `target` 目录），注册为本地 feed 并安装到 `package/feeds/modem_pro/`。
-- 复制到 feed 子目录后、`scripts/feeds` 注册前，`Packages.sh` 用内联 Python 把上游 Makefile 中 `MODEM_PRO_HOST_RUST=1` 分支的 `MODEMD/Compile` 替换为带 `MODEM_PRO_RUSTUP_HOOK` 标记的实现（带替换次数断言与幂等检查），显式绑定 rustup 工具链编译 `modemd`（详见第 6 节）。
+- 复制到 feed 子目录后、`scripts/feeds` 注册前，`Packages.sh` 用内联 Python 把上游 Makefile 中 `MODEM_PRO_HOST_RUST=1` 分支的 `MODEMD/Compile` 替换为带 `MODEM_PRO_RUSTUP_HOOK` 标记的实现（带替换次数断言与幂等检查），并把 `Scripts/modem-pro-rustup-build.sh` 复制到 feed 包目录（`chmod 0755`）。`MODEMD/Compile` 宏只执行一行 `sh "$(CURDIR)/modem-pro-rustup-build.sh" ...` 并传入 make 变量参数，不在宏内写任何 `$$` shell 变量（详见第 6 节关于 make 多层展开转义的说明）。
 - `MODEM-PRO.txt` 显式把所有 QModem 相关包置 `n`，`Settings.sh` 还会执行 `.config` 包定义存在性防御检查。
 
 ### AP3000M 风扇包守卫
@@ -185,7 +185,9 @@ cat "$WRT_CONFIG_FILE" Config/GENERAL.txt "$VARIANT_FILE" >> .config
 | 预编译目标 | 触发条件 | 交叉链接方案 | 产物与回退策略 |
 | :--- | :--- | :--- | :--- |
 | `luci-app-airpi-fancontrol` 的 `airpi-fanctl`（AP3000M 风扇守护进程） | `WRT_CONFIG` 包含 `AP3000M` 且非 `TEST` | **零依赖纯 Rust**：Runner rustup 的 `aarch64-unknown-linux-musl` target + 从 `rustc --print sysroot` 定位的 `rust-lld` 绝对路径自包含静态链接；**不再执行 `make toolchain/install`**，并显式指定配套 `RUSTC` | 通过 `AIRPI_PREBUILT=1` / `AIRPI_PREBUILT_BIN` 传给包 Makefile；包内 `rust-package.mk` 已加存在守卫。预编译失败仍保留子 shell 回退清理与撤销注入兜底，但上游 feed 移除 `lang/rust` 后源码回退不可用（日志会明确告警） |
-| `modemd`（Modem Pro 核心守护进程） | `WRT_CONFIG` 包含 `modem-pro` 且非 `TEST` | `MODEM_PRO_HOST_RUST=1` + `MODEM_PRO_RUSTUP_HOOK`：`MODEM_PRO_RUSTUP`（或 PATH/`~/.cargo/bin/rustup`）经 `rustup which cargo` / `rustup which rustc` 取真实二进制（显式传 `RUSTC` 配对），从 sysroot 取 `rust-lld` 绝对路径作为链接器（自包含 musl 静态链接）；`ring` 的 C 代码用 `CC_aarch64_unknown_linux_musl=$(TARGET_CC_NOCACHE)`、`AR_aarch64_unknown_linux_musl=$(firstword $(TARGET_AR))` 编译 | 编译前 `Setup Host Rust Toolchain (Modem-Pro)` 步骤用解析出的 rustc + `rust-lld` 编译临时 `fn main(){}` 并断言 `ARM aarch64` 静态 ELF，秒级 fail-fast；包内编译后安装到 `$(PKG_INSTALL_DIR)/bin/modemd` 并进入固件打包 |
+| `modemd`（Modem Pro 核心守护进程） | `WRT_CONFIG` 包含 `modem-pro` 且非 `TEST` | `MODEM_PRO_HOST_RUST=1` + `MODEM_PRO_RUSTUP_HOOK`：宏只调用包目录下的 `modem-pro-rustup-build.sh`（传 `PKG_BUILD_DIR` / `RUST_TARGET` / `CARGO_TARGET_DIR` / 版本号 / `PKG_INSTALL_DIR` / `TARGET_CC_NOCACHE` / `firstword $(TARGET_AR)`）。脚本内用 `MODEM_PRO_RUSTUP`（或 PATH/`~/.cargo/bin/rustup`）经 `rustup which cargo` / `rustup which rustc` 取真实二进制（显式传 `RUSTC` 配对），按 `rustc -vV` 的 `host` 三元组取 `<sysroot>/lib/rustlib/<host>/bin/rust-lld` 作为链接器（自包含 musl 静态链接）；`ring` 的 C 代码用 `CC_aarch64_unknown_linux_musl` / `AR_aarch64_unknown_linux_musl` 编译 | 编译前 `Setup Host Rust Toolchain (Modem-Pro)` 步骤用解析出的 rustc + `rust-lld` 编译临时 `fn main(){}` 并断言 `ARM aarch64` 静态 ELF，秒级 fail-fast；包内编译后安装到 `$(PKG_INSTALL_DIR)/bin/modemd` 并进入固件打包 |
+
+> **为什么 `MODEMD/Compile` 必须调用外部脚本而不是内联多行 shell？** OpenWrt buildroot 通过 `$(eval $(call ...))` 生成包 stamp 目标，目标配方在执行时还会再展开一次，因此宏文本实际经历**两次** make 展开。若在宏里写 `$$RUSTUP_BIN`，第一次展开变成 `$RUSTUP_BIN`，第二次被 make 当成单字符变量 `$R` 吃掉首字母，shell 实际收到字面量 `USTUP_BIN`（同理 `$$HOME` 变成 `OME`、`$$CARGO_BIN` 变成 `ARGO_BIN`）。把逻辑放进独立 POSIX sh 脚本后，宏内只剩 `$(VAR)` 形式的 make 变量（第一次展开后即展开为不含 `$` 的路径/工具名），两次展开结果完全一致，与转义层数彻底解耦。
 | `luci-app-online-upgrade`（OTA 后端） | 所有非 `TEST` 构建 | Runner rustup stable + `aarch64-unknown-linux-musl` / `x86_64-unknown-linux-musl` target；**C 编译与最终链接使用 OpenWrt 工具链中的交叉 gcc**（处理 `ring` 的 C/汇编部分） | 显式按 `.config` 的 `CONFIG_TARGET_ARCH_PACKAGES` 选择三元组（aarch64 加 `-C target-cpu=cortex-a53`），输出静态 musl ELF 到包内 `root/usr/bin/online-upgrade`（`opt-level=z` / `lto` / `strip`） |
 
 ---

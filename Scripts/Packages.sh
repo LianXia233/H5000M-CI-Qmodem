@@ -223,9 +223,12 @@ if [[ "${WRT_CONFIG:-}" == *modem-pro ]]; then
 		# 的裸 `cargo build` 命中 staging_dir/host/bin/cargo（rustc 找不到 aarch64 musl
 		# 的 core，报 error[E0463]）；且 rustup 工具链自带的 rust-lld 不在 ~/.cargo/bin，
 		# 裸写 LINKER=rust-lld 也会解析失败。
-		# 这里把 MODEMD/Compile 改为：显式用 rustup which 解析出 cargo/rustc 真实二进制、
-		# 从该 rustc 的 sysroot 定位 rust-lld 绝对路径、用 $(TARGET_CC_NOCACHE) 编译 ring 的
-		# C 源码（自包含 musl + rust-lld 静态链接），彻底绕开 PATH 污染。
+		# 这里把 MODEMD/Compile 改为调用同目录下的 modem-pro-rustup-build.sh（仅传 make
+		# 变量参数，宏内不写任何 $$ shell 变量——buildroot $(eval ...) 生成目标与执行
+		# 配方共两次展开宏文本，$$VAR 第二次展开会被当成 make 单字符变量吃掉首字母）。脚本内用
+		# rustup which 解析 cargo/rustc 真实二进制、从 rustc sysroot 的 host 目录定位
+		# rust-lld 绝对路径，并用 $(TARGET_CC_NOCACHE) 编译 ring 的 C 源码（自包含 musl
+		# + rust-lld 静态链接），彻底绕开 PATH 污染与 make 多层转义问题。
 		python3 - "$MODEM_PRO_FEED/modem-pro/Makefile" <<'PY'
 import io
 import re
@@ -246,32 +249,9 @@ end = src.find('\nelse\n', start + len(anchor))
 if end < 0:
     sys.exit('ERROR: modem-pro Makefile 未找到 MODEM_PRO_HOST_RUST=1 分支的结束 else')
 
-new_block = r'''  # MODEM_PRO_RUSTUP_HOOK（CI 注入：显式绑定 rustup 工具链，隔离 staging_dir/host/bin）
+new_block = r'''  # MODEM_PRO_RUSTUP_HOOK（CI 注入：调用独立脚本绑定 rustup 工具链，避免 make 多层展开吞 $$）
   define MODEMD/Compile
-	+set -eu; \
-		RUSTUP_BIN="$${MODEM_PRO_RUSTUP:-$$(command -v rustup || true)}"; \
-		[ -n "$$RUSTUP_BIN" ] || RUSTUP_BIN="$$HOME/.cargo/bin/rustup"; \
-		[ -x "$$RUSTUP_BIN" ] || { echo "ERROR: modem-pro: 找不到 rustup ($$RUSTUP_BIN)" >&2; exit 1; }; \
-		CARGO_BIN="$$("$$RUSTUP_BIN" which cargo)"; \
-		RUSTC_BIN="$$("$$RUSTUP_BIN" which rustc)"; \
-		LDSYSROOT="$$("$$RUSTC_BIN" --print sysroot)"; \
-		RUST_LLD="$$(find "$$LDSYSROOT/lib/rustlib" -path '*/bin/rust-lld' -type f | head -n 1)"; \
-		{ [ -x "$$CARGO_BIN" ] && [ -x "$$RUSTC_BIN" ] && [ -x "$$RUST_LLD" ]; } || { \
-			echo "ERROR: modem-pro: rustup 工具链解析失败 cargo=$$CARGO_BIN rustc=$$RUSTC_BIN rust-lld=$$RUST_LLD" >&2; exit 1; \
-		}; \
-		echo "==> modem-pro: 使用 rustup 工具链 cargo=$$CARGO_BIN rustc=$$RUSTC_BIN lld=$$RUST_LLD cc=$(TARGET_CC_NOCACHE)"; \
-		cd $(PKG_BUILD_DIR)/rust && \
-			CARGO_HOME="$${CARGO_HOME:-$$HOME/.cargo}" \
-			RUSTC="$$RUSTC_BIN" \
-			CC_aarch64_unknown_linux_musl="$(TARGET_CC_NOCACHE)" \
-			AR_aarch64_unknown_linux_musl="$(firstword $(TARGET_AR))" \
-			CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$$RUST_LLD" \
-			MODEMD_VERSION="$(PKG_VERSION)-$(PKG_RELEASE)" \
-			"$$CARGO_BIN" build --release --locked \
-				--target $(MODEM_PRO_RUST_TARGET) \
-				--target-dir $(MODEM_PRO_CARGO_TARGET_DIR) && \
-			$(INSTALL_DIR) $(PKG_INSTALL_DIR)/bin && \
-			$(INSTALL_BIN) $(MODEM_PRO_CARGO_TARGET_DIR)/$(MODEM_PRO_RUST_TARGET)/release/modemd $(PKG_INSTALL_DIR)/bin/modemd
+	+sh "$(CURDIR)/modem-pro-rustup-build.sh" "$(PKG_BUILD_DIR)" "$(MODEM_PRO_RUST_TARGET)" "$(MODEM_PRO_CARGO_TARGET_DIR)" "$(PKG_VERSION)-$(PKG_RELEASE)" "$(PKG_INSTALL_DIR)" "$(TARGET_CC_NOCACHE)" "$(firstword $(TARGET_AR))"
   endef'''
 
 patched_region, n = re.subn(
@@ -284,8 +264,16 @@ if n != 1:
 
 patched = src[:start] + patched_region + src[end:]
 io.open(path, 'w', encoding='utf-8', newline='\n').write(patched)
-print('modem-pro: 已注入 MODEM_PRO_RUSTUP_HOOK（显式 rustup cargo/rustc + rust-lld 绝对路径）')
+print('modem-pro: 已注入 MODEM_PRO_RUSTUP_HOOK（独立脚本绑定 rustup cargo/rustc + rust-lld）')
 PY
+
+		MODEM_PRO_SCRIPT_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/modem-pro-rustup-build.sh"
+		if [ ! -f "$MODEM_PRO_SCRIPT_SRC" ]; then
+			echo "::error title=Modem Pro build script missing::缺少 $MODEM_PRO_SCRIPT_SRC"
+			exit 1
+		fi
+		cp "$MODEM_PRO_SCRIPT_SRC" "$MODEM_PRO_FEED/modem-pro/modem-pro-rustup-build.sh"
+		chmod 0755 "$MODEM_PRO_FEED/modem-pro/modem-pro-rustup-build.sh"
 
 		MODEM_PRO_FEEDS_CONF="../feeds.conf"
 		if [ ! -f "$MODEM_PRO_FEEDS_CONF" ]; then

@@ -12,14 +12,18 @@
 
 ### 修复与验证
 
-- `Scripts/Packages.sh`：
-  - 为 `modem-pro` feed 的 `Makefile` 注入 `MODEM_PRO_RUSTUP_HOOK`：替换 `MODEM_PRO_HOST_RUST=1` 分支的 `MODEMD/Compile`，通过 `MODEM_PRO_RUSTUP`（由工作流预检步骤写入 `GITHUB_ENV` 的 `command -v rustup` 绝对路径）执行 `rustup which cargo` / `rustup which rustc` 获取配套真实二进制并显式传 `RUSTC`；从 `rustc --print sysroot` 解析 `rust-lld` 绝对路径作为链接器（自包含 musl 静态链接）；用 `CC_aarch64_unknown_linux_musl=$(TARGET_CC_NOCACHE)` 与 `AR_aarch64_unknown_linux_musl=$(firstword $(TARGET_AR))` 编译 `ring` 的 C 代码。带幂等检查与 `define MODEMD/Compile ... endef` 唯一匹配断言，写文件强制 LF。
+- `Scripts/Packages.sh` 与新增 `Scripts/modem-pro-rustup-build.sh`：
+  - 为 `modem-pro` feed 的 `Makefile` 注入 `MODEM_PRO_RUSTUP_HOOK`：替换 `MODEM_PRO_HOST_RUST=1` 分支的 `MODEMD/Compile`，宏只执行一行 `sh "$(CURDIR)/modem-pro-rustup-build.sh" ...`（传入 `PKG_BUILD_DIR`、`MODEM_PRO_RUST_TARGET`、`MODEM_PRO_CARGO_TARGET_DIR`、版本号、`PKG_INSTALL_DIR`、`TARGET_CC_NOCACHE`、`firstword $(TARGET_AR)`），宏内不写任何 `$$` shell 变量；同时把 `Scripts/modem-pro-rustup-build.sh` 复制到 feed 包目录并 `chmod 0755`（缺失则报错退出）。带幂等检查与 `define MODEMD/Compile ... endef` 唯一匹配断言，写文件强制 LF。
+  - `modem-pro-rustup-build.sh`（POSIX sh）负责实际交叉编译：通过 `MODEM_PRO_RUSTUP`（由工作流预检步骤写入 `GITHUB_ENV` 的 `command -v rustup` 绝对路径）执行 `rustup which cargo` / `rustup which rustc` 获取配套真实二进制并显式传 `RUSTC`；按 `rustc -vV` 的 `host` 三元组取 `<sysroot>/lib/rustlib/<host>/bin/rust-lld` 作为链接器（自包含 musl 静态链接）；用 `CC_aarch64_unknown_linux_musl` / `AR_aarch64_unknown_linux_musl` 编译 `ring` 的 C 代码；校验产出二进制存在且可执行后安装到 `PKG_INSTALL_DIR/bin/modemd`。
+  - **第二轮修正原因（首轮验证 run 52231757905 / job 161521051683）**：首轮内联在 `MODEMD/Compile` 里的 `$$VAR` 被 buildroot 的 `$(eval $(call ...))` 定义目标 + 执行时配方展开共**两次** make 展开吃掉首字母（日志实测 `RUSTUP_BIN` 变成 `USTUP_BIN`、`$HOME` 变成 `OME/.cargo/bin`、`CARGO_BIN` 变成 `ARGO_BIN`），导致 `AP3000M-modem-pro` 在 `modem-pro` 编译时报 `找不到 rustup (USTUP_BIN)`。本地此前 harness 直接调用 `$(call MODEMD/Compile)` 少模拟了 buildroot 的 `$(eval ...)` 层所以未暴露；改为外部脚本 + 宏内仅传 make 变量后彻底消除该转义依赖。
   - 为 `luci-app-airpi-fancontrol/Makefile` 中的 `PKG_BUILD_DEPENDS:=rust/host` 和 `include .../rust-package.mk` 加 `$(wildcard ...)` 文件存在守卫，保证无 `lang/rust` 时包仍被正常扫描、选中与下载。
 - `.github/workflows/WRT-CORE.yml`：
   - `Prebuild AirPi Rust Binary (AP3000M)` 移除 `make toolchain/install` 与交叉 gcc 查找，改用 rustup `aarch64-unknown-linux-musl` target + `rust-lld` 绝对路径直接编译零依赖 `airpi-fanctl`；更新注释与回退告警文案以反映 `lang/rust` 已移除的事实（保留子 shell `set +e` 回退清理与撤销注入兜底逻辑）。
   - `Setup Host Rust Toolchain (Modem-Pro)` 新增预检：解析 `cargo`/`rustc`/`rust-lld` 绝对路径并写入 `MODEM_PRO_RUSTUP` 到 `GITHUB_ENV`，现场编译临时 `fn main(){}` 并断言产出 `ARM aarch64` 静态 ELF（秒级 fail-fast）。
 - `Scripts/inject_airpi_prebuilt.py`：写文件显式 `newline='\n'`，更新过时 docstring。
-- 本地实测验证（均通过）：补丁后的 `MODEMD/Compile` 在 `PATH` 最前放置会报错的假 `staging_dir/host/bin/cargo`/`rustc` 且不含 `rust-lld` 的模拟 buildroot 环境下，成功用 rustup 1.101.0 编译 `ring` 与全部 107 个依赖并产出静态 `ARM aarch64` 无动态段 `modemd` 安装到 `PKG_INSTALL_DIR`；AirPi Makefile 守卫前解析失败、守卫后正常解析且 `DEP` 为空、注入 `AIRPI_PREBUILT:=1` 后走预编译 `INSTALL_BIN` 分支；`airpi-fanctl` 用 rust-lld 3.5 秒交叉编译为静态 aarch64 ELF；`Setup Host Rust Toolchain (Modem-Pro)` 原样运行通过。所有改动的 shell、内嵌 Python、YAML `run` 块均通过 `bash -n` / `ast.parse` 检查。
+- 本地与首轮 CI 实测验证：
+  - 首轮 CI（run `52231757905`）已确认：AirPi 预编译不再执行 `make toolchain/install`，约 6 秒完成；`luci-app-airpi-fancontrol` 进入 `make download` 并编译成功；`Setup Host Rust Toolchain (Modem-Pro)` 预检通过；不依赖 modem-pro 的 `H5000M-qmodem`、`H5000M-qmodem-next`、`AP3000M-qmodem-next` 完整编译并发布成功。
+  - 第二轮本地验证改用与 buildroot 同构的 `$(eval $(call ...))` + `Build/Compile` 两层展开 harness（真实执行 `Packages.sh` 的 feed 构建与 Python 注入片段，并从 feed 目录调用 `$(CURDIR)` 下脚本）：`e8995bf` 旧宏在该夹具下精确复现 `USTUP_BIN` 失败；新宏 `make -n` 展开无任何残留 `$` 变量，在 `PATH` 最前放置会 `exit 99` 的假 `cargo`/`rustc` 且不含 `rust-lld` 的环境下强制重编 `modemd`（45s）产出静态 `ARM aarch64` ELF（`readelf` 无 `INTERP`）并安装到 `PKG_INSTALL_DIR/bin/modemd`。AirPi Makefile 守卫与预编译注入逻辑保持首轮已验证实现不变。所有改动的 shell（含 `shellcheck`）、内嵌 Python、YAML `run` 块均通过 `bash -n` / `sh -n` / `ast.parse` 检查，新增脚本为 LF 行尾。
 - 同步更新 `README.md` 与 `docs/build-system.md`。
 
 ## [2026-12-25] 文档体系重构：README 视觉升级、现状校准与固件门户解析修复

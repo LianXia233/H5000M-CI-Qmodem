@@ -71,7 +71,7 @@
 | 默认源码（定时） | `immortalwrt/master` | `immortalwrt/master` | `VIKINGYFY/owrt` |
 | 包源隔离 | 克隆 [`FUjr/QModem`](https://github.com/FUjr/QModem) 并注册本地 feed | 同左 | **完全跳过** QModem 克隆与 feed 注册；改从 [`LianXia233/modem-pro-unified`](https://github.com/LianXia233/modem-pro-unified) 生成独立 feed |
 
-- **Modem Pro 的 Rust 直编加速**：构建环境变量注入 `MODEM_PRO_HOST_RUST=1` / `CONFIG_MODEM_PRO_HOST_RUST=y`，由 Runner 宿主 rustup 直接编译 `modemd`，避免 OpenWrt 从源码构建整套 Rust 工具链（节省 1.5～3 小时量级的工具链开销）。`Scripts/Packages.sh` 同时向包 Makefile 注入 `MODEM_PRO_RUSTUP_HOOK`：用 `rustup which` 显式解析配套的真实 `cargo`/`rustc`、从 rustc sysroot 定位 `rust-lld` 绝对路径、用 `$(TARGET_CC_NOCACHE)` 编译 `ring` C 代码，从而隔离 `staging_dir/host/bin` 中 buildroot 自带 Rust（仅含宿主 std）对裸 `cargo` 的劫持；编译前还有秒级 `rust-lld` 交叉冒烟自检。`MODEM-PRO.txt` 同时将 `qmodem`、`luci-app-qmodem*`、`sms-tool*`、`ubus-at-daemon`、`sms-forwarder-next` 等全部显式设为 `n` 并追加配置自检。
+- **Modem Pro 的 Rust 直编加速**：构建环境变量注入 `MODEM_PRO_HOST_RUST=1` / `CONFIG_MODEM_PRO_HOST_RUST=y`，由 Runner 宿主 rustup 直接编译 `modemd`，避免 OpenWrt 从源码构建整套 Rust 工具链（节省 1.5～3 小时量级的工具链开销）。`Scripts/Packages.sh` 同时向包 Makefile 注入 `MODEM_PRO_RUSTUP_HOOK` 并把 `Scripts/modem-pro-rustup-build.sh` 复制进包目录：宏只传 make 变量参数调用该独立脚本（避免 buildroot 多层 make 展开吞掉宏内 `$$` shell 变量），由脚本用 `rustup which` 显式解析配套的真实 `cargo`/`rustc`、按 host 三元组定位 `rust-lld` 绝对路径、用 `$(TARGET_CC_NOCACHE)` 编译 `ring` C 代码，从而隔离 `staging_dir/host/bin` 中 buildroot 自带 Rust（仅含宿主 std）对裸 `cargo` 的劫持；编译前还有秒级 `rust-lld` 交叉冒烟自检。`MODEM-PRO.txt` 同时将 `qmodem`、`luci-app-qmodem*`、`sms-tool*`、`ubus-at-daemon`、`sms-forwarder-next` 等全部显式设为 `n` 并追加配置自检。
 - **通用核心配置**：`Config/GENERAL.txt` 默认带入 HomeProxy、网络模式热备（`luci-app-h5000m-netmode`）、EasyTier、迷你磁盘管理、Samba4、自动重启、TTYD 与 `luci-app-online-upgrade`，并显式关闭原生的 `luci-app-attendedsysupgrade`。
 - **风扇散热配套**：
   - **H5000M**：`Config/H5000M-*.txt` 启用 `luci-app-h5000m-fancontrol` 双温感风扇调速，搭配 `kmod-cryptodev`、`kmod-tls` 硬件加速模块。
@@ -229,7 +229,7 @@ sha256sum H5000M-qmodem-next-aarch64-26.12.21-sysupgrade.bin
 1. **Runner 环境**：`ubuntu-26.04`。上游 ImmortalWrt 的 `init_build_environment.sh` 包列表仅识别 `noble`（Ubuntu 24.04），仓库用 `.github/scripts/patch-init-env.py` 兼容适配；同时预装宿主 Rust `rustup` 与基础构建依赖。
 2. **加速下载与工具链**：源码包下载走 `.github/actions/fluxdown-download`（FluxDown CLI 多线程加速）；通过 `select-apt-mirror.sh` 优选 APT 镜像，`setup-build-env.sh` 完成依赖准备。
 3. **多级缓存**：使用 `actions/cache/restore@v6` + `save@v6` 分别缓存工具链/`ccache`（key 绑定目标平台+源码+分支，支持前缀回退）与 `dl` 下载目录（按源码+分支共享，多机型共用）。失败任务也会保存缓存，避免「超时 → 无缓存 → 再超时」死循环。
-4. **包与 Feeds 准备**：`Packages-OnlineUpgrade.sh` 将在线升级包克隆整理进 `package/`；`Packages.sh` 拉取主题（Vantage/Aurora/Argon 等）与插件源，非 Modem Pro 变体将 QModem 注册为本地 `src-link` feed 并做 APK 版本号合法化清洗，Modem Pro 注册独立 feed 并注入 `MODEM_PRO_RUSTUP_HOOK`（隔离 `staging_dir/host/bin` 的 `cargo`），AP3000M 风扇包注入 `rust-package.mk` 缺失守卫。
+4. **包与 Feeds 准备**：`Packages-OnlineUpgrade.sh` 将在线升级包克隆整理进 `package/`；`Packages.sh` 拉取主题（Vantage/Aurora/Argon 等）与插件源，非 Modem Pro 变体将 QModem 注册为本地 `src-link` feed 并做 APK 版本号合法化清洗，Modem Pro 注册独立 feed 并注入 `MODEM_PRO_RUSTUP_HOOK`、复制 `modem-pro-rustup-build.sh` 到包目录（隔离 `staging_dir/host/bin` 的 `cargo` 且规避宏内 `$$` 多层展开），AP3000M 风扇包注入 `rust-package.mk` 缺失守卫。
 5. **配置合并与断言**：机型 `.txt` + `GENERAL.txt` + 方案 `.txt` 合并 → `Settings.sh`（无线、主题种子、NTP、OTA 预设与版本标记）→ `make defconfig` → `check_defconfig.py` 逐符号核对 `.config.requested`，防止关键包被 Kconfig 静默丢弃；同时校验目标设备符号与固件版本标记 `VERSION == WRT_DATE_DOT`。
 6. **预编译与正式编译**：AP3000M 风扇用 rustup `rust-lld` 预编译、Modem Pro 先做 `rust-lld` 冒烟自检再在包内以绑定的 rustup `cargo`/`rustc`/`rust-lld` 直编 `modemd`、`online-upgrade` 官方 Rust SDK 交叉编译（链接器取 OpenWrt 交叉工具链，`opt-level=z`/`lto`/`strip`），随后执行 OpenWrt `make -j` 编译。
 7. **发布**：`package-firmware.sh` 筛选白名单镜像并改写标准文件名，计算 SHA256 表注入 `WRT_SHA256_TABLE`，由 `softprops/action-gh-release@v3`（Node 24 原生）上传资产并写入 Release 正文。
@@ -291,6 +291,7 @@ H5000M-CI-Qmodem/
 │   └── <机型-方案>.txt          # 8 个机型变体专属配置（含 X86 网卡/磁盘驱动）
 ├── Scripts/                    # OpenWrt 源码树内执行的定制脚本
 │   ├── Packages.sh             # 第三方包拉取、QModem / modem-pro feed 隔离注册
+│   ├── modem-pro-rustup-build.sh # 复制进 modem-pro 包目录的 rustup 交叉编译脚本（由 MODEMD/Compile 调用）
 │   ├── Packages-OnlineUpgrade.sh # luci-app-online-upgrade 导入与结构断言
 │   ├── Settings.sh             # 无线/主题/NTP/种子配置，生成 OTA 预设与版本标记
 │   ├── OnlineUpgradePreset.sh  # v2.7 tag_rule / firmware_pattern / firmware-version 生成器
