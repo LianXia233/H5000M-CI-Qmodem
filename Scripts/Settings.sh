@@ -374,3 +374,11 @@ fi
 if [ -n "$WRT_PACKAGE" ]; then
 	echo -e "$WRT_PACKAGE" >> ./.config
 fi
+
+# ===== LAN DHCP 默认加固与 dnsmasq 后台探测残留清理 =====
+REPO_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+if [ ! -f "$REPO_SCRIPTS_DIR/patch-dhcp-defaults.sh" ]; then
+	echo "::error::缺少 DHCP 默认加固脚本 patch-dhcp-defaults.sh"
+	exit 1
+fi
+bash "$REPO_SCRIPTS_DIR/patch-dhcp-defaults.sh" || exit 1
